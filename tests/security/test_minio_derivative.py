@@ -83,14 +83,18 @@ class MinioDerivativeGovernanceTests(unittest.TestCase):
         self.assertNotIn("google.golang.org/grpc", paquetes)
         # Task/031 (contrato v3): pcre2 en la capa de paquetes, stdlib con Go 1.27.3, x/net y klauspost/compress.
         for corregida in ("CVE-2026-103111", "CVE-2026-86145", "CVE-2026-89161", "CVE-2026-111943",
-                          "CVE-2026-78667", "CVE-2026-78669", "CVE-2026-97031", "CVE-2026-63209"):
+                          "CVE-2026-78667", "CVE-2026-78669", "CVE-2026-97031", "CVE-2026-63209",
+                          "CVE-2026-116587", "CVE-2026-78661"):
             self.assertNotIn(corregida, identificadores)
         for paquete in ("pcre2", "pcre2-syntax", "stdlib", "golang.org/x/net", "github.com/klauspost/compress"):
             self.assertNotIn(paquete, paquetes)
 
     def test_the_superseded_identities_are_preserved_not_overwritten(self):
-        """La identidad de Task/028 queda como anterior inmediata, y la de Task/027.1 anidada, ambas por digest."""
-        anterior = self.minio["superseded_identity"]
+        """Conserva las identidades verificadas hasta Task031 y sus antecesoras por digest."""
+        task031 = self.minio["superseded_identity"]
+        self.assertIn("sha256:95b28f31e9344dfbd295485b3ee0d67997db524a1bf8c465784ce8f7bdedd344", task031["reference"])
+        self.assertEqual(task031["accepted_findings_count"], 10)
+        anterior = task031["superseded_identity"]
         self.assertEqual(anterior["accepted_findings_count"], 10)
         self.assertIn(
             "sha256:247a1cd329f4d27053c8555a7f7ae83c8234839dee98ac7c4c1d6ffcd8f80702",
@@ -103,7 +107,10 @@ class MinioDerivativeGovernanceTests(unittest.TestCase):
             historica["reference"],
         )
         self.assertNotEqual(anterior["reference"], self.minio["reference"])
-        supersedes = self.manifest["supersedes"]
+        supersedes_task031 = self.manifest["supersedes"]
+        self.assertEqual(supersedes_task031["replaced_paths"], ["usr/bin/minio", "usr/bin/mc"])
+        self.assertEqual(supersedes_task031["manifest_digest"], "sha256:95b28f31e9344dfbd295485b3ee0d67997db524a1bf8c465784ce8f7bdedd344")
+        supersedes = supersedes_task031["supersedes"]
         self.assertEqual(supersedes["replaced_paths"], ["usr/bin/minio", "usr/bin/mc"])
         self.assertEqual(supersedes["manifest_digest"],
                          "sha256:247a1cd329f4d27053c8555a7f7ae83c8234839dee98ac7c4c1d6ffcd8f80702")

@@ -32,6 +32,7 @@ credentials.json
 !bootstrap/terraform-state/.terraform.lock.hcl
 !terraform-medios/.terraform.lock.hcl
 !terraform-datos/.terraform.lock.hcl
+!terraform-api/.terraform.lock.hcl
 !bootstrap/operador-datos/.terraform.lock.hcl
 
 # Providers descargados y metadatos de trabajo: se reconstruyen con `init`.
@@ -54,6 +55,7 @@ credentials.json
 !terraform/entornos/local/local.tfvars
 !terraform-medios/entornos/local/local.tfvars
 !terraform-datos/entornos/local/local.tfvars
+!terraform-api/entornos/local/local.tfvars
 
 # Archivos que GENERA el lanzador: configuracion de una ejecucion concreta, no
 # fuente. El grafo de recursos es fuente versionada y no se genera.
@@ -63,6 +65,8 @@ terraform-medios/backend.generado.tf
 terraform-medios/generado/
 terraform-datos/backend.generado.tf
 terraform-datos/generado/
+terraform-api/backend.generado.tf
+terraform-api/generado/
 
 # Planes: binarios y su volcado JSON efimero. Un plan guardado puede revelar
 # valores del destino.

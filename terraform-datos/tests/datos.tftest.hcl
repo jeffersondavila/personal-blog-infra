@@ -783,3 +783,17 @@ run "laboratorio_usa_los_mismos_modulos" {
     error_message = "Solo el laboratorio relaja la proteccion, para poder reconstruirse en cada ciclo."
   }
 }
+
+
+run "endpoint_ssm_es_privado" {
+  command = plan
+
+  assert {
+    condition     = module.red.contrato_endpoint_ssm.servicio == "com.amazonaws.us-east-2.ssm" && module.red.contrato_endpoint_ssm.dns_privado
+    error_message = "DH-032-2 exige DNS privado para el endpoint SSM de interfaz."
+  }
+  assert {
+    condition     = length(module.red.contrato_endpoint_ssm.subredes) == 2
+    error_message = "El endpoint se declara en dos AZ."
+  }
+}

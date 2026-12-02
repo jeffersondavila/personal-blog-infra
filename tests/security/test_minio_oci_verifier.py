@@ -449,10 +449,13 @@ class RecetaTests(unittest.TestCase):
         esperado = artifact.sha256(self.manifest_path.read_bytes())
         self.assertEqual(artifact.verify_recipe(ROOT, self.manifest_path, self.build), esperado)
 
-    def test_declara_las_dos_fuentes_y_los_cinco_cambios(self):
+    def test_declara_las_dos_fuentes_y_los_siete_cambios(self):
         self.assertEqual(sorted(self.build["sources"]), ["mc", "minio"])
         objetivos = sorted(item["target"] for item in self.build["changes"])
-        self.assertEqual(objetivos, ["mc", "mc", "minio", "minio", "minio"])
+        self.assertEqual(objetivos, ["mc", "mc", "mc", "minio", "minio", "minio", "minio"])
+        parches = {c["target"]: c for c in self.build["changes"] if c["from"] == "v0.60.0" and c["module"] == "golang.org/x/net"}
+        self.assertEqual({target: c["to"] for target, c in parches.items()}, {"mc": "v0.62.0", "minio": "v0.62.0"})
+        self.assertEqual(parches["minio"]["companion_bumps"]["github.com/go-jose/go-jose/v4"], "v4.1.6")
         rutas = {item["path"] for item in self.build["output"]["replacements"]}
         self.assertEqual(rutas, {"usr/bin/mc", "usr/bin/minio"})
 

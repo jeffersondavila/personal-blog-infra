@@ -49,6 +49,8 @@ module "red" {
   subredes                   = var.subredes
   nombre_del_servicio_s3     = local.servicio_s3
   arns_de_buckets_permitidos = [var.arn_del_bucket_de_medios]
+  region                     = var.region
+  cuenta                     = data.aws_caller_identity.operador.account_id
 }
 
 module "base_de_datos" {

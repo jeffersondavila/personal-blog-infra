@@ -61,9 +61,8 @@
 *.cmd       text eol=crlf
 
 # --- Binarios: nunca se convierten -----------------------------------------
-# `images/Infraestructura.png` es el unico binario versionado hoy. Los
-# artefactos de `local-backups/` estan ignorados por Git, pero se declaran sus
-# extensiones por si alguno se versionara deliberadamente en el futuro.
+# Los binarios conservan sus bytes. Los APK locales de PostgreSQL se verifican
+# contra sus firmas de Alpine y los SHA-256 fijados en el manifiesto.
 *.png       binary
 *.jpg       binary
 *.jpeg      binary
@@ -74,3 +73,8 @@
 *.gz        binary
 *.tar       binary
 *.dump      binary
+docker/postgres/apks/*.apk binary
+
+# Los parches conservan el contexto literal de go.mod y go.sum.
+docker/minio/minio-deps-xnet-0.62.0-jose-4.1.6.patch whitespace=-space-before-tab,-blank-at-eol
+docker/minio/mc-deps-xnet-0.62.0.patch whitespace=-space-before-tab,-blank-at-eol

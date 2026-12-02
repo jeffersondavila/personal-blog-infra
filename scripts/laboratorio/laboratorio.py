@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import re
 import os
 import shutil
 import stat
@@ -126,8 +127,13 @@ SENALES_DE_D11 = ("almacenamiento", "conexiones", "cpu", "creditos", "escritura"
 ROL_DE_GRAFANA = "PersonalBlogLecturaGrafana"
 ROL_DE_LA_EJECUTORA = "PersonalBlogEjecutorDatos"
 ENDPOINTS_DEL_ROOT_DE_APLICACION = (
-    "apigatewayv2", "cloudwatch", "iam", "lambda", "logs", "s3", "ssm", "sts",
+    "cloudwatch", "iam", "lambda", "logs", "s3", "ssm", "sts",
 )
+
+DIRECTORIO_DE_API = RAIZ / "terraform-api"
+DIRECTORIO_GENERADO_DE_API = DIRECTORIO_DE_API / "generado"
+VARIABLES_GENERADAS_DE_API = DIRECTORIO_GENERADO_DE_API / "destino.tfvars.json"
+ENDPOINTS_DEL_ROOT_DE_API = ("apigatewayv2", "lambda", "sts")
 
 #: Contrasena master del LABORATORIO. Es publica por diseno, como las
 #: credenciales `test`/`test` de `destino.py`: el emulador no cifra nada y su
@@ -191,6 +197,16 @@ ROOT_DE_DATOS = RootDeTerraform(
     tfvars_local=TFVARS_LOCAL_DE_DATOS,
 )
 
+ROOT_DE_API = RootDeTerraform(
+    nombre="api",
+    directorio=DIRECTORIO_DE_API,
+    backend_generado=DIRECTORIO_DE_API / "backend.generado.tf",
+    directorio_generado=DIRECTORIO_GENERADO_DE_API,
+    variables_generadas=VARIABLES_GENERADAS_DE_API,
+    plan_guardado=DIRECTORIO_GENERADO_DE_API / "plan.tfplan",
+    tfvars_local=DIRECTORIO_DE_API / "entornos/local/local.tfvars",
+)
+
 #: Orden canonico de los roots al CREAR o reconciliar: medios primero, porque
 #: datos recibe el ARN de su bucket para la politica del gateway endpoint; datos
 #: despues, y aplicacion al final (Task/032 consumira las salidas de datos).
@@ -201,6 +217,7 @@ ROOTS_EN_ORDEN_DE_CREACION: tuple[RootDeTerraform, ...] = (
     ROOT_DE_MEDIOS,
     ROOT_DE_DATOS,
     ROOT_DE_APLICACION,
+    ROOT_DE_API,
 )
 
 ROOTS_EN_ORDEN_DE_DESTRUCCION: tuple[RootDeTerraform, ...] = tuple(
@@ -628,6 +645,10 @@ class DockerDelLaboratorio:
     """
 
     def descargar(self, referencia: str) -> None:
+        # Con referencias inmutables, el contenido local por digest es suficiente.
+        # Evita consultar registros durante un ensayo offline ya preparado.
+        if "@sha256:" in referencia and self.identificador(referencia):
+            return
         ejecutar(["docker", "pull", "--platform", "linux/amd64", referencia])
 
     def identificador(self, referencia: str) -> str | None:
@@ -1084,6 +1105,40 @@ def escribir_variables_del_destino(
             "nombre_del_bucket": previas.get("nombre_del_bucket_de_medios"),
             "arn_del_bucket": previas.get("arn_del_bucket_de_medios"),
         }
+        red = previas.get("red_de_lambda")
+        sql = previas.get("sql_de_lambda")
+    else:
+        datos = medios.get("datos") or {}
+        sg = datos.get("id_sg_lambda")
+        if sg and sg in (datos.get("id_sg_admin"), datos.get("id_sg_rds")):
+            raise ErrorDelLaboratorio("sg-lambda no puede coincidir con sg-admin ni sg-rds")
+        red = {"ids_de_subredes": datos.get("ids_de_subredes"), "id_sg_lambda": sg}
+        endpoint = datos.get("endpoint_ssm_de_lambda") or {}
+        sql = {
+            "arn_del_parametro": endpoint.get("arn_del_parametro"),
+            "id_endpoint_ssm": endpoint.get("id"),
+            # Floci no ejerce KMS ni aplica la política. Identidad ficticia para el plan.
+            "arn_de_clave": f"arn:aws:kms:{destino.region}:{destino.cuenta_esperada}:key/"
+                            "00000000-0000-0000-0000-000000000000",
+            "host": datos.get("endpoint_rds"), "puerto": datos.get("puerto_rds"),
+            "base": datos.get("nombre_de_base"),
+        }
+    if (
+        not isinstance(red, dict)
+        or not isinstance(subredes := red.get("ids_de_subredes"), list)
+        or len(subredes) != 2
+        or not all(isinstance(subred, str) and subred.startswith("subnet-") for subred in subredes)
+        or len(set(subredes)) != 2
+        or not isinstance(sg := red.get("id_sg_lambda"), str)
+        or not sg.startswith("sg-")
+    ):
+        raise ErrorDelLaboratorio("falta el contrato valido de dos subredes y sg-lambda del root de datos")
+    if not isinstance(sql, dict) or any(
+        not sql.get(nombre) for nombre in (
+            "arn_del_parametro", "id_endpoint_ssm", "arn_de_clave", "host", "puerto", "base"
+        )
+    ):
+        raise ErrorDelLaboratorio("falta el contrato SSM y RDS de Lambda; preparar antes el root de datos")
     for clave in ("nombre_del_bucket", "arn_del_bucket"):
         if not medios.get(clave):
             raise ErrorDelLaboratorio(
@@ -1103,6 +1158,9 @@ def escribir_variables_del_destino(
                     if nombre in ENDPOINTS_DEL_ROOT_DE_APLICACION
                 },
                 "lambda_zip_path": str(zip_de_lambda).replace("\\", "/"),
+                "red_de_lambda": red,
+                "cuenta_esperada": destino.cuenta_esperada,
+                "sql_de_lambda": sql,
                 # Contrato recibido del root de medios. Este root NO administra el
                 # bucket: solo lo consume.
                 "nombre_del_bucket_de_medios": medios["nombre_del_bucket"],
@@ -1154,6 +1212,30 @@ def escribir_variables_de_medios(destino: mod_destino.Destino) -> None:
         newline="\n",
     )
     print(f"variables del root de medios escritas en {VARIABLES_GENERADAS_DE_MEDIOS.name}")
+
+
+def validar_contrato_de_aplicacion(valores: dict[str, Any], destino: mod_destino.Destino) -> dict[str, Any]:
+    """Contrato publico, sin secretos ni lectura del state remoto de otro root."""
+    claves = ("nombre_de_la_funcion", "arn_de_invocacion_de_la_funcion", "lambda_timeout_s")
+    if any(valores.get(k) is None for k in claves):
+        raise ErrorDelLaboratorio("contrato de aplicacion incompleto para API")
+    nombre, arn, timeout = (valores[k] for k in claves)
+    if not isinstance(nombre, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", nombre):
+        raise ErrorDelLaboratorio("nombre de Lambda invalido en el contrato")
+    esperado = (f"arn:aws:apigateway:{destino.region}:lambda:path/2015-03-31/functions/"
+                f"arn:aws:lambda:{destino.region}:{destino.cuenta_esperada}:function:{nombre}/invocations")
+    if arn != esperado:
+        raise ErrorDelLaboratorio("invoke_arn incompatible con nombre, cuenta o region del destino")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= 900 or int(timeout) != timeout:
+        raise ErrorDelLaboratorio("timeout invalido en el contrato de aplicacion")
+    return {k: valores[k] for k in claves}
+
+
+def escribir_variables_de_api(destino: mod_destino.Destino, aplicacion: dict[str, Any]) -> None:
+    valores = validar_contrato_de_aplicacion(aplicacion, destino)
+    valores["endpoints_aws"] = {k: destino.endpoints[k] for k in ENDPOINTS_DEL_ROOT_DE_API}
+    DIRECTORIO_GENERADO_DE_API.mkdir(parents=True, exist_ok=True)
+    VARIABLES_GENERADAS_DE_API.write_text(json.dumps(valores, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
 def preparar_ejecutor_h0316(destino: Path) -> str:
@@ -1409,6 +1491,7 @@ class HerramentalDeRoots:
     escribir_variables_de_aplicacion: Callable[..., None]
     vaciar_bucket: Callable[..., int]
     escribir_variables_de_datos: Callable[..., None]
+    escribir_variables_de_api: Callable[..., None]
 
 
 def herramental_real() -> HerramentalDeRoots:
@@ -1429,6 +1512,7 @@ def herramental_real() -> HerramentalDeRoots:
         escribir_variables_de_aplicacion=escribir_variables_del_destino,
         vaciar_bucket=vaciar,
         escribir_variables_de_datos=escribir_variables_de_datos,
+        escribir_variables_de_api=escribir_variables_de_api,
     )
 
 
@@ -1532,6 +1616,10 @@ CLAVES_DEL_CONTRATO_DE_DATOS = (
     "id_sg_admin",
     "id_sg_rds",
     "id_endpoint_s3",
+    "endpoint_ssm_de_lambda",
+    "endpoint_rds",
+    "puerto_rds",
+    "nombre_de_base",
     "identificador_rds",
     "nombre_del_parametro_master",
 )
@@ -1627,6 +1715,95 @@ def contrato_del_root_de_datos(
     return contrato
 
 
+def preparar_root_de_api(
+    binario: Path, destino: mod_destino.Destino, *, aplicar: bool,
+    confirmar: bool = False, acciones: tuple[str, ...] = ("create", "update"),
+    permitir_ausente: bool = False,
+    herramental: HerramentalDeRoots | None = None,
+) -> dict[str, Any]:
+    """Se invoca despues de Lambda. Rollback/validacion solo leen este root."""
+    herramental = herramental or herramental_real()
+    root = ROOT_DE_API
+    crudas = herramental.corredor(binario, destino, ["output", "-json"], raiz=ROOT_DE_APLICACION.directorio, silencioso=True)
+    aplicacion = {k: v.get("value") for k, v in json.loads(crudas.stdout or "{}").items()}
+    contrato = validar_contrato_de_aplicacion(aplicacion, destino)
+    herramental.escribir_variables_de_api(destino, contrato)
+    herramental.inicializar(binario, destino, solo_lectura=True, root=root)
+    estado_api = estado_del_root(binario, destino, root, herramental=herramental)
+    exigir_ownership_disjunto({"api": estado_api}, exigir_duennos=False)
+    for args in (["fmt", "-check", "-recursive"], ["validate"]):
+        herramental.corredor(binario, destino, args, raiz=root.directorio)
+    if aplicar:
+        herramental.corredor(binario, destino, ["plan", "-input=false", f"-out={root.plan_guardado}"] + variables_comunes(root), raiz=root.directorio)
+        crudo = herramental.corredor(binario, destino, ["show", "-json", str(root.plan_guardado)], raiz=root.directorio, silencioso=True)
+        plan = json.loads(crudo.stdout)
+        resumen = mod_inventario.revisar_plan(plan, acciones_permitidas=acciones)
+        exigir_ownership_disjunto({"api": [c["address"] for c in plan["resource_changes"] if c.get("mode", "managed") == "managed"]}, exigir_duennos=False)
+        hay_cambios = any(resumen.get(a, 0) for a in acciones) or any(c.get("actions") != ["no-op"] for c in plan.get("output_changes", {}).values())
+        if hay_cambios:
+            if confirmar:
+                exigir_confirmacion_del_plan(sha256_de_archivo(root.plan_guardado), operacion="aplicar API")
+            herramental.corredor(binario, destino, ["apply", "-input=false", str(root.plan_guardado)], raiz=root.directorio)
+    salidas_api = herramental.corredor(binario, destino, ["output", "-json"], raiz=root.directorio, silencioso=True)
+    valores = {k: v.get("value") for k, v in json.loads(salidas_api.stdout or "{}").items()}
+    if permitir_ausente and not aplicar and not estado_api and not valores:
+        exigir_api_ausente(destino)
+        return {}
+    if set(valores) != {"endpoint_del_api", "id_del_api", "nombre_del_stage"} or any(not isinstance(v, str) or not v for v in valores.values()):
+        raise ErrorDelLaboratorio("el root API no publica su contrato completo")
+    return valores
+
+
+def exigir_api_ausente(destino: mod_destino.Destino) -> None:
+    apis = mod_verificacion.apis_presentes(
+        destino, prefijo=PREFIJO_DEL_LABORATORIO,
+        clave_aws=mod_destino.CLAVE_FICTICIA, secreto=mod_destino.SECRETO_FICTICIO,
+    )
+    if apis:
+        raise ErrorDelLaboratorio("API aun existe en el destino: un state vacio no demuestra ausencia")
+
+
+def salidas_del_despliegue(binario: Path, destino: mod_destino.Destino) -> dict[str, Any]:
+    """Agregacion para los probes del laboratorio; cada output conserva su owner."""
+    aplicacion = salidas(binario, destino, ROOT_DE_APLICACION)
+    api = salidas(binario, destino, ROOT_DE_API)
+    if aplicacion.keys() & api.keys():
+        raise ErrorDelLaboratorio("outputs de API y aplicacion se solapan")
+    return {**aplicacion, **api}
+
+
+# Floci puede consumir más de 30 s entre el arranque Docker y la respuesta.
+# Las muestras de I7 llegaron a 33,077 s; los 45 s se aplican solo a este GET
+# sintético y no cambian Timeout de Lambda ni reintentan un Invoke ambiguo.
+TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI = 45
+
+
+def comprobar_health_de_lambda(destino: mod_destino.Destino, valores: dict[str, Any]) -> dict[str, Any]:
+    """Invoke directo del handler con evento v2 sintetico; API Gateway no participa."""
+    if not destino.es_local:
+        raise ErrorDelLaboratorio("la sonda Invoke solo admite el destino validado de Floci")
+    evento = {
+        "version": "2.0", "routeKey": "$default", "rawPath": "/health",
+        "rawQueryString": "", "headers": {"host": "localhost"}, "isBase64Encoded": False,
+        "requestContext": {"stage": "$default", "requestId": "task032-local", "http": {
+            "method": "GET", "path": "/health", "sourceIp": "127.0.0.1", "protocol": "HTTP/1.1", "userAgent": "task032"}},
+    }
+    estado, respuesta = mod_verificacion.invocar_funcion(
+        destino, nombre=valores["nombre_de_la_funcion"], evento=evento,
+        clave_aws=mod_destino.CLAVE_FICTICIA, secreto=mod_destino.SECRETO_FICTICIO,
+        tiempo_limite=TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI,
+    )
+    if estado != 200 or not isinstance(respuesta, dict) or respuesta.get("statusCode") != 200:
+        raise ErrorDelLaboratorio("la invocacion directa de Lambda no devolvio /health 200")
+    try:
+        cuerpo = json.loads(respuesta["body"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ErrorDelLaboratorio("respuesta /health no interpretable") from error
+    if not isinstance(cuerpo, dict) or cuerpo.get("status") != "ok":
+        raise ErrorDelLaboratorio("/health no confirma status ok")
+    return {"statusCode": 200, "status": "ok", "via": "Lambda Invoke directo"}
+
+
 def destruir_los_roots(
     binario: Path,
     destino: mod_destino.Destino,
@@ -1662,6 +1839,10 @@ def destruir_los_roots(
 #: `aws_cloudwatch_log_group` existen en mas de un root —cada uno los suyos— y
 #: por eso no figuran aqui: la exclusividad se exige solo donde existe.
 TIPOS_EXCLUSIVOS_DE_CADA_ROOT: dict[str, tuple[str, ...]] = {
+    "api": (
+        "aws_apigatewayv2_api", "aws_apigatewayv2_integration",
+        "aws_apigatewayv2_route", "aws_apigatewayv2_stage", "aws_lambda_permission",
+    ),
     "medios": ("aws_s3_bucket",),
     "datos": (
         "aws_vpc",
@@ -1680,6 +1861,7 @@ TIPOS_EXCLUSIVOS_DE_CADA_ROOT: dict[str, tuple[str, ...]] = {
 
 #: Lo que cada root duenno DEBE administrar mientras exista.
 TIPOS_QUE_DEFINEN_A_CADA_ROOT: dict[str, tuple[str, ...]] = {
+    "api": TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"],
     "medios": ("aws_s3_bucket",),
     "datos": ("aws_vpc", "aws_db_instance"),
 }
@@ -1718,6 +1900,10 @@ def exigir_ownership_disjunto(
     vacios y eso es exactamente lo correcto.
     """
     nombres = sorted(estados)
+    intrusos_api = [d for d in estados.get("api", [])
+                    if tipo_de_direccion(d) not in TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"]]
+    if intrusos_api:
+        raise ErrorDelLaboratorio(f"el root api contiene recursos de otro lifecycle: {intrusos_api}")
     for indice, primero in enumerate(nombres):
         for segundo in nombres[indice + 1:]:
             comunes = sorted(set(estados[primero]) & set(estados[segundo]))
@@ -1795,7 +1981,7 @@ def preparar_los_roots_para(
     regenerar_lock: bool = False,
     herramental: HerramentalDeRoots | None = None,
 ) -> dict[str, Any]:
-    """Deja los tres roots listos para `operacion` y devuelve el contrato de medios.
+    """Prepara los roots anteriores a Lambda y devuelve el contrato de medios.
 
     Un solo camino para `ciclo`, `crear`, `validar`, `rollback`, `recuperar` y
     `destruir`. El orden y la cobertura salen de `secuencia_de_roots`, de modo que
@@ -1805,7 +1991,8 @@ def preparar_los_roots_para(
     contrato del bucket hace falta antes de tocar datos y aplicacion, aunque sea
     para vaciarlo y destruirlo. El orden inverso gobierna el `destroy`, y lo
     aplica `destruir_los_roots`. El contrato de datos viaja dentro del
-    devuelto, bajo la clave `datos`.
+    devuelto, bajo la clave `datos`. API se prepara tras los outputs de Lambda
+    al crear/recuperar, o se lee aqui en operaciones sobre un despliegue existente.
     """
     herramental = herramental or herramental_real()
     # Valida que la operacion este declarada: una nueva no hereda orden en silencio.
@@ -1845,6 +2032,7 @@ def preparar_los_roots_para(
     print(json.dumps(datos, indent=2, sort_keys=True))
 
     titulo("ROOT DE APLICACION — recibe el contrato por variables explicitas")
+    contrato = {**contrato, "datos": datos}
     herramental.escribir_variables_de_aplicacion(destino, zip_de_lambda, contrato)
     if regenerar_lock and aplicar_medios:
         herramental.inicializar(
@@ -1854,7 +2042,18 @@ def preparar_los_roots_para(
     herramental.inicializar(
         binario, destino, solo_lectura=True, root=ROOT_DE_APLICACION
     )
-    return {**contrato, "datos": datos}
+    # Un state anterior que incluya API necesita una migracion revisada. No
+    # permitir que el siguiente plan proponga borrarla por haber extraido el modulo.
+    exigir_ownership_disjunto(
+        {"aplicacion": estado_del_root(binario, destino, ROOT_DE_APLICACION, herramental=herramental)},
+        exigir_duennos=False,
+    )
+    if operacion in {"rollback", "validar", "destruir"}:
+        preparar_root_de_api(
+            binario, destino, aplicar=False, permitir_ausente=operacion == "destruir",
+            herramental=herramental,
+        )
+    return contrato
 
 
 def recursos_del_root_de_datos(prefijo: str = PREFIJO_DEL_LABORATORIO) -> dict[str, list[str]]:
@@ -1885,6 +2084,7 @@ def exigir_ausencia_en_el_destino(
     *,
     bucket_de_medios_vivo: str | None,
     datos_vivos: bool = False,
+    aplicacion_viva: dict[str, Any] | None = None,
 ) -> None:
     """Exige ausencia sabiendo que los roots aun no destruidos son legitimos.
 
@@ -1910,6 +2110,13 @@ def exigir_ausencia_en_el_destino(
             observado[categoria] = [
                 nombre for nombre in observado.get(categoria, []) if nombre not in legitimos
             ]
+    if aplicacion_viva:
+        for categoria, legitimos in {
+            "lambda": [aplicacion_viva["nombre_de_la_funcion"]],
+            "logs": [aplicacion_viva["grupo_de_logs"]],
+            "ssm": aplicacion_viva["parametros"],
+        }.items():
+            observado[categoria] = [n for n in observado.get(categoria, []) if n not in legitimos]
     mod_inventario.exigir_inventario_vacio(observado)
 
 
@@ -1939,6 +2146,10 @@ def revisar_plan_guardado(
     plan_en_json.write_text(resultado.stdout, encoding="utf-8", newline="\n")
     plan = json.loads(resultado.stdout)
     resumen = mod_inventario.revisar_plan(plan, acciones_permitidas=acciones, minimo=minimo)
+    exigir_ownership_disjunto(
+        {root.nombre: [c["address"] for c in plan.get("resource_changes", []) if c.get("mode", "managed") == "managed"]},
+        exigir_duennos=False,
+    )
     print(f"plan revisado contra la lista cerrada de tipos: {resumen}")
     for cambio in plan.get("resource_changes", []):
         acciones_del_cambio = ",".join(cambio["change"]["actions"])
@@ -2625,6 +2836,14 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
         titulo("TERRAFORM — apply del plan revisado")
         terraform(binario, destino, ["apply", "-input=false", str(PLAN_GUARDADO)])
         valores = salidas(binario, destino, ROOT_DE_APLICACION)
+        titulo("LAMBDA INDEPENDIENTE — Invoke directo antes de crear API")
+        apis = mod_verificacion.apis_presentes(destino, prefijo=PREFIJO_DEL_LABORATORIO,
+                                             clave_aws=mod_destino.CLAVE_FICTICIA, secreto=mod_destino.SECRETO_FICTICIO)
+        if apis:
+            raise ErrorDelLaboratorio("el ensayo independiente exige ausencia inicial de API")
+        evidencia_lambda = comprobar_health_de_lambda(destino, valores)
+        print(json.dumps(evidencia_lambda, sort_keys=True))
+        valores.update(preparar_root_de_api(binario, destino, aplicar=True, acciones=("create",)))
         print(json.dumps(valores, indent=2, sort_keys=True))
         exigir_ownership_disjunto(estados_de_los_roots(binario, destino))
         print("ownership disjunto: aplicacion no administra S3, ni red, ni RDS")
@@ -2646,6 +2865,13 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
         )
         mod_inventario.exigir_sin_cambios(segundo_plan_medios.returncode)
         print("idempotencia de medios: exit 0")
+        segundo_plan_api = terraform(
+            binario, destino,
+            ["plan", "-input=false", "-detailed-exitcode"] + variables_comunes(ROOT_DE_API),
+            raiz=ROOT_DE_API.directorio, codigos_aceptados=(0, 1, 2),
+        )
+        mod_inventario.exigir_sin_cambios(segundo_plan_api.returncode)
+        print("idempotencia de API: exit 0")
         informe_de_datos = idempotencia_del_root_de_datos(binario, destino)
         resultado = terraform(
             binario,
@@ -2697,6 +2923,8 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
             ["apply", "-input=false", "-auto-approve"] + variables_comunes(ROOT_DE_APLICACION),
         )
         valores_reconstruidos = salidas(binario, destino, ROOT_DE_APLICACION)
+        comprobar_health_de_lambda(destino, valores_reconstruidos)
+        valores_reconstruidos.update(preparar_root_de_api(binario, destino, aplicar=True, acciones=("create",)))
         print(json.dumps(valores_reconstruidos, indent=2, sort_keys=True))
 
         titulo("SMOKE DE LA RECONSTRUCCION — GET /health otra vez")
@@ -2719,6 +2947,8 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
     titulo("CICLO COMPLETO")
     resumen = {
         "artefacto_sha256": zip_congelado.sha256,
+        "lambda_independiente": evidencia_lambda,
+        "idempotencia_de_api": "exit 0",
         "camino_critico": evidencia["camino_critico"]["estado"],
         "inspeccion_sdk": evidencia_sdk["sdk"],
         "idempotencia": "exit 0" if not informe else f"exit 2 solo por {sorted(informe)}",
@@ -2782,7 +3012,7 @@ def destruir_y_verificar(
     for servicio, elementos in sorted(inventario.items()):
         print(f"  {servicio}: {len(elementos)} recurso(s) {elementos}")
     mod_inventario.exigir_inventario_vacio(inventario)
-    print(f"Ausencia demostrada en las {len(inventario)} categorias consultadas de los tres roots.")
+    print(f"Ausencia demostrada en las {len(inventario)} categorias consultadas de los cuatro roots.")
     return "verificado"
 
 
@@ -2961,6 +3191,14 @@ def aplicar_version_desde_runbook(
             raiz=ROOT_DE_APLICACION.directorio,
         )
         valores = salidas(binario, destino, ROOT_DE_APLICACION)
+        if operacion == "rollback":
+            # Ya se preparo en modo lectura; el rollback cambia solo Lambda.
+            valores.update(salidas(binario, destino, ROOT_DE_API))
+        else:
+            valores.update(preparar_root_de_api(
+                binario, destino, aplicar=True, confirmar=True,
+                acciones=acciones_permitidas,
+            ))
         exigir_ownership_disjunto(estados_de_los_roots(binario, destino))
         print(f"ownership disjunto comprobado; bucket del contrato: {contrato['nombre_del_bucket']}")
         evidencia = ejercitar_servicios(
@@ -3017,7 +3255,7 @@ def comando_recuperar(argumentos: argparse.Namespace) -> int:
 
 
 def comando_validar(argumentos: argparse.Namespace) -> int:
-    titulo("VALIDAR — los tres roots, sus contratos, inventario, APIs y camino critico")
+    titulo("VALIDAR — los cuatro roots, sus contratos, inventario, APIs y camino critico")
     (
         _,
         destino,
@@ -3030,12 +3268,12 @@ def comando_validar(argumentos: argparse.Namespace) -> int:
         raise ErrorDelLaboratorio("no se observo la identidad local del runtime")
     lock_de_operacion = raiz_de_estado(destino.modo) / "laboratorio.lock"
     with mod_destino.lock_de_escritura(lock_de_operacion):
-        # Camino de LECTURA: prepara los tres roots y lee sus contratos
+        # Camino de LECTURA: prepara los cuatro roots y lee sus contratos
         # sin aplicar nada. El contrato NO se deduce de las salidas del root de
         # aplicacion, que solo lo consume.
         contrato = preparar_los_roots_para("validar", binario, destino, artefacto.ruta)
 
-        titulo("VALIDAR — configuracion valida en los TRES roots")
+        titulo("VALIDAR — configuracion valida en los CUATRO roots")
         for root in secuencia_de_roots("validar"):
             terraform(
                 binario,
@@ -3055,7 +3293,7 @@ def comando_validar(argumentos: argparse.Namespace) -> int:
             + ". Aplicacion no administra S3, ni red, ni RDS"
         )
 
-        valores = salidas(binario, destino, ROOT_DE_APLICACION)
+        valores = salidas_del_despliegue(binario, destino)
         if valores.get("bucket_de_medios") != contrato["nombre_del_bucket"]:
             raise ErrorDelLaboratorio(
                 "el grafo de aplicacion no esta usando el bucket que publica el "
@@ -3104,11 +3342,21 @@ def comando_destruir(argumentos: argparse.Namespace) -> int:
         # Preparacion en orden de creacion para poder leer el contrato del bucket;
         # el `destroy` va despues en orden INVERSO.
         contrato = preparar_los_roots_para("destruir", binario, destino, artefacto.ruta)
+        valores_aplicacion = salidas(binario, destino, ROOT_DE_APLICACION)
 
-        exigir_ownership_disjunto(estados_de_los_roots(binario, destino))
+        estados = estados_de_los_roots(binario, destino)
+        # API ya destruida es el primer punto de reanudacion legitimo. Su
+        # ausencia fue contrastada por API en la preparacion, no inferida del state.
+        exigir_ownership_disjunto({k: v for k, v in estados.items() if k != "api" or v})
         bucket = contrato["nombre_del_bucket"]
         planes: dict[str, str] = {}
         for indice, root in enumerate(secuencia_de_roots("destruir")):
+            if root == ROOT_DE_API and not estados.get("api"):
+                exigir_api_ausente(destino)
+                if salidas(binario, destino, root):
+                    raise ErrorDelLaboratorio("API ausente conserva outputs residuales")
+                print("API ya ausente, comprobada contra el destino; no se aplica un plan vacio")
+                continue
             if root == ROOT_DE_MEDIOS:
                 borrados = herramental_real().vaciar_bucket(destino, bucket=bucket)
                 print(f"objetos y versiones retirados de '{bucket}': {borrados}")
@@ -3153,6 +3401,7 @@ def comando_destruir(argumentos: argparse.Namespace) -> int:
                 inventario_del_destino(destino),
                 bucket_de_medios_vivo=bucket if "medios" in vivos else None,
                 datos_vivos="datos" in vivos,
+                aplicacion_viva=valores_aplicacion if "aplicacion" in vivos else None,
             )
             print(
                 f"root '{root.nombre}' destruido; inventario coherente "
@@ -3161,7 +3410,7 @@ def comando_destruir(argumentos: argparse.Namespace) -> int:
 
         exigir_ownership_disjunto(estados_de_los_roots(binario, destino), exigir_duennos=False)
     print(
-        "destroy aplicado en los tres roots, en orden inverso, y ausencia "
+        "destroy aplicado en los cuatro roots, en orden inverso, y ausencia "
         f"demostrada contra las APIs. Planes confirmados: {planes}"
     )
     return 0
@@ -3176,7 +3425,8 @@ def comando_inspeccionar_sdk(argumentos: argparse.Namespace) -> int:
     with mod_destino.lock_de_escritura(lock_de_operacion):
         escribir_variables_del_destino(destino, artefacto.ruta)
         inicializar(binario, destino, solo_lectura=True)
-        valores = salidas(binario, destino, ROOT_DE_APLICACION)
+        preparar_root_de_api(binario, destino, aplicar=False)
+        valores = salidas_del_despliegue(binario, destino)
         inspeccionar_con_sdk(
             destino,
             valores,

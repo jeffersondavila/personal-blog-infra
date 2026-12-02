@@ -36,9 +36,14 @@ class VersionTests(unittest.TestCase):
 
     def test_la_version_de_terraform_coincide_con_la_del_bloque_versions(self):
         """`versions.tf` y el lanzador no pueden discrepar de version."""
-        texto = (ROOT / "terraform" / "versions.tf").read_text(encoding="utf-8")
-        self.assertIn('"= ' + modulo.VERSION_DE_TERRAFORM + '"', texto)
-        self.assertIn('"= ' + modulo.VERSION_DEL_PROVIDER + '"', texto)
+        for root in (
+            "terraform", "terraform-api", "terraform-medios", "terraform-datos",
+            "bootstrap/terraform-state", "bootstrap/github-oidc", "bootstrap/operador-datos",
+        ):
+            with self.subTest(root=root):
+                texto = (ROOT / root / "versions.tf").read_text(encoding="utf-8")
+                self.assertIn('"= ' + modulo.VERSION_DE_TERRAFORM + '"', texto)
+                self.assertIn('"= ' + modulo.VERSION_DEL_PROVIDER + '"', texto)
 
 
 class ChecksumTests(unittest.TestCase):
@@ -93,9 +98,11 @@ class LockTests(unittest.TestCase):
         self.assertIn("windows_amd64", str(capturado.exception))
 
     def test_lock_con_version_distinta_aborta(self):
-        texto = lock_sintetico(version="1.2.3")
-        with self.assertRaises(modulo.ErrorDeHerramienta):
-            modulo.verificar_lock(texto, zip_por_plataforma=PLATAFORMAS_SINTETICAS)
+        for version in ("1.2.3", "6.70.0"):
+            with self.subTest(version=version):
+                texto = lock_sintetico(version=version)
+                with self.assertRaises(modulo.ErrorDeHerramienta):
+                    modulo.verificar_lock(texto, zip_por_plataforma=PLATAFORMAS_SINTETICAS)
 
     def test_lock_sin_el_provider_aborta(self):
         with self.assertRaises(modulo.ErrorDeHerramienta):

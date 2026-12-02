@@ -98,8 +98,4 @@ parametros = {
   }
 }
 
-# --- API Gateway -----------------------------------------------------------
-#
-# SOLO LABORATORIO. El stage y el base path de produccion son de Task/033.
-
-nombre_del_stage = "$default"
+# API y stage pertenecen a terraform-api (DH-032-1).

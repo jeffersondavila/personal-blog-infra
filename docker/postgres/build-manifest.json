@@ -1,0 +1,155 @@
+{
+  "schema": "personal-blog-infra/postgres-reproducible-build",
+  "version": 1,
+  "platform": "linux/amd64",
+  "postgres": "17.11",
+  "alpine": "3.24.1",
+  "historical_upstream_base": "postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73",
+  "base_oci": {
+    "file": "postgres-i9.oci.tar",
+    "sha256": "03e6f5ec7a4e6903923a0f3bbe4639d93dc8ac74797f461e0c4581b10907609a",
+    "manifest": "sha256:8a9fadfc528977e4b6576fbc769c5717de8bd6e35d31a89306087730913e0c31",
+    "config": "sha256:5bcadc1fed40ccd67bc8959147947e3b349279cc80027b818e97770b246c32be",
+    "source": "Task032 iteration9, builds C and D byte-identical from pinned official base and normal signed APK installs",
+    "repository": "ghcr.io/jeffersondavila/personal-blog-postgres-base",
+    "publication_tag": "17.11-alpine3.24-task032-i9"
+  },
+  "buildkit_image": "moby/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8",
+  "source_date_epoch": 1795478400,
+  "build_tag": "task032-i10-postgres:libxml2-candidate",
+  "dockerfile_sha256": "9a32629915a100960ad228adeed43f11a4da7a131beb5b8c4228567a67616964",
+  "packages": {
+    "krb5-libs-1.22.3-r0.apk": {
+      "source": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/krb5-libs-1.22.3-r0.apk",
+      "sha256": "fad5b46a953e6a37a1bb61a84538fa08ecb6a07816f439eb06f2735aebfcbfbf",
+      "bytes": 767104,
+      "package": "krb5-libs",
+      "version": "1.22.3-r0",
+      "architecture": "x86_64",
+      "origin": "krb5",
+      "aports_commit": "95ecd1043f781a308ae20a7aa08b86070806946f",
+      "datahash": "97c0a206ce607d1e6f26eb2ec411a49e9eac213cdb05f4f5817dde8b15822bf8",
+      "signature_tag": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+      "depends": [
+        "krb5-conf",
+        "so:libc.musl-x86_64.so.1",
+        "so:libcom_err.so.2",
+        "so:libcrypto.so.3",
+        "so:libkeyutils.so.1",
+        "so:libssl.so.3",
+        "so:libverto.so.1"
+      ]
+    },
+    "libxslt-1.1.43-r4.apk": {
+      "source": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libxslt-1.1.43-r4.apk",
+      "sha256": "40e6cc7d09ce1e69421c2b37e1da4e9afef486843f21c3a79339cd6d93c1c617",
+      "bytes": 129876,
+      "package": "libxslt",
+      "version": "1.1.43-r4",
+      "architecture": "x86_64",
+      "origin": "libxslt",
+      "aports_commit": "e85ecba78539486bd0a685963ca5da3e1652fbd0",
+      "datahash": "1832c5c11ea5fce5364bd5a84309030aff4886ebe170a583a98328922d55d674",
+      "signature_tag": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+      "depends": [
+        "so:libc.musl-x86_64.so.1",
+        "so:libxml2.so.2"
+      ]
+    },
+    "libxml2-2.13.9-r3.apk": {
+      "source": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/libxml2-2.13.9-r3.apk",
+      "sha256": "8b37229c4761cf0eef5089045283526ef43bf335073050515010d34a313186ed",
+      "bytes": 495394,
+      "package": "libxml2",
+      "version": "2.13.9-r3",
+      "architecture": "x86_64",
+      "origin": "libxml2",
+      "aports_commit": "c7ab030c13f6ad20df0913a5f24c00734f214de8",
+      "datahash": "d4491fcff3db3934540677d15c6fb3849609e8e636dbb780ff9d49dcec69ecd4",
+      "signature_tag": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+      "depends": [
+        "so:libc.musl-x86_64.so.1",
+        "so:liblzma.so.5",
+        "so:libz.so.1"
+      ]
+    }
+  },
+  "preserved_pins": {
+    "libcrypto3": "3.5.9-r0",
+    "libssl3": "3.5.9-r0",
+    "libuuid": "2.42.3-r1",
+    "musl": "1.2.6-r3",
+    "musl-utils": "1.2.6-r3",
+    "zlib": "1.3.2-r1"
+  },
+  "installed_packages": {
+    ".postgresql-rundeps": "20260813.191733",
+    "alpine-baselayout": "3.7.2-r1",
+    "alpine-baselayout-data": "3.7.2-r1",
+    "alpine-keys": "2.6-r0",
+    "alpine-release": "3.24.1-r0",
+    "apk-tools": "3.0.6-r0",
+    "bash": "5.3.9-r1",
+    "busybox": "1.37.0-r31",
+    "busybox-binsh": "1.37.0-r31",
+    "ca-certificates-bundle": "20260611-r0",
+    "gdbm": "1.26-r0",
+    "icu-data-full": "78.1-r0",
+    "icu-libs": "78.1-r0",
+    "keyutils-libs": "1.6.3-r4",
+    "krb5-conf": "1.0-r2",
+    "krb5-libs": "1.22.3-r0",
+    "libapk": "3.0.6-r0",
+    "libcom_err": "1.47.4-r0",
+    "libcrypto3": "3.5.9-r0",
+    "libedit": "20260508.3.1-r1",
+    "libffi": "3.5.2-r1",
+    "libgcc": "15.2.0-r5",
+    "libldap": "2.6.14-r0",
+    "libncursesw": "6.6_p20260516-r0",
+    "libsasl": "2.1.28-r9",
+    "libssl3": "3.5.9-r0",
+    "libstdc++": "15.2.0-r5",
+    "libuuid": "2.42.3-r1",
+    "libverto": "0.3.2-r2",
+    "libxml2": "2.13.9-r3",
+    "libxslt": "1.1.43-r4",
+    "llvm21-libs": "21.1.8-r1",
+    "lz4-libs": "1.10.0-r1",
+    "musl": "1.2.6-r3",
+    "musl-utils": "1.2.6-r3",
+    "ncurses-terminfo-base": "6.6_p20260516-r0",
+    "nss_wrapper": "1.1.12-r1",
+    "readline": "8.3.3-r1",
+    "scanelf": "1.3.9-r1",
+    "ssl_client": "1.37.0-r31",
+    "tzdata": "2026c-r0",
+    "xz-libs": "5.8.3-r0",
+    "zlib": "1.3.2-r1",
+    "zstd": "1.5.7-r2",
+    "zstd-libs": "1.5.7-r2"
+  },
+  "candidate_oci": {
+    "sha256": "d7981faa3efedfb850d0b74580a24cf81b88add3c8eb7455144b8af072cdac32",
+    "manifest": "sha256:43fa2ffe2104ffc3cbb4e8aef73a14ab5e89bf7b526b31806772a8358ecbe41a",
+    "config": "sha256:ab56c998ddb032d1d06e271909ef843ee633e226b3d186ea41282be33deb2016"
+  },
+  "oras": {
+    "version": "1.4.0",
+    "release": "https://github.com/oras-project/oras/releases/tag/v1.4.0",
+    "platforms": {
+      "linux_amd64": {
+        "archive": "oras_1.4.0_linux_amd64.tar.gz",
+        "archive_sha256": "d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1",
+        "binary": "oras",
+        "binary_sha256": "d1aea546c0f929151358925ff7b9693ea9c5ec9c13881ce13bcc71484a561ecd"
+      },
+      "windows_amd64": {
+        "archive": "oras_1.4.0_windows_amd64.zip",
+        "archive_sha256": "c70d25e3463a161a5aeeddd9fe5ef882c811dde8115ab0883c0b87d3f0c50832",
+        "binary": "oras.exe",
+        "binary_sha256": "8fe6d21668c18e0e27f895ba0e8537c0b7ccdd0188150e0351a2b7a6a37c02e2"
+      }
+    }
+  }
+}

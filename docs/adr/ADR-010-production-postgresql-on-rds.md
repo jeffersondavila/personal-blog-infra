@@ -106,6 +106,15 @@ La aceptación no autoriza AWS, secretos ni cambios de estado Terraform. El rol
 no se extiende a RDS. Las identidades de ejecución Lambda, despliegue backend,
 Terraform y migraciones/administración serán distintas. Task/029 sigue **Pendiente**.
 
+## Materialización en Task032
+
+La materialización de Task032 usa el endpoint privado de SSM en dos AZ
+administrado por `terraform-datos`. El root de aplicación administra la
+Lambda privada y su rol, con la contraseña de `blog_app` en memoria durante
+el runtime. S3 usa el gateway existente. La aceptación del ADR sigue siendo
+independiente de las autorizaciones operativas de despliegue.
+[Evidencia de Task032](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
+
 ## Referencias
 
 - [Canónico RDS y fuentes AWS verificadas](../architecture/production-postgresql-rds.md).

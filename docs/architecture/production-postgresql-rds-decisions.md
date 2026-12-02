@@ -392,6 +392,12 @@ Reglas que se fijan igualmente:
 
 ### 5.3 Credenciales y almacén de secretos
 
+> **Enmienda D-23, 2026-11-26.** Lambda obtiene solo `blog_app` desde
+> SSM en ejecución, por endpoint privado en dos AZ. Terraform conserva
+> referencias y las escrituras de custodia de Task031 conservan `value_wo`.
+> El texto de entrega anterior queda como antecedente. D-13 fija ahora
+> USD 35/mes bruto, sujeto a comprobar el costo total. [Secuencia y límites](../runbooks/task032-primer-plan-lambda.md).
+
 **Tres identidades SQL separadas**, con contraseñas distintas y rotación independiente:
 
 | Identidad | Uso | Privilegios | Quién la usa |
@@ -558,6 +564,10 @@ exigiría un *host*, que la arquitectura excluye.
 ---
 
 ## 7. Modelo económico y gate de D-13
+
+**Modelo histórico.** La enmienda de Task032 ajustó el techo global bruto a
+USD 35/mes. El [modelo vigente](../runbooks/task032-primer-plan-lambda.md#3-presupuesto-d-13)
+incluye el endpoint de interfaz y conserva el vencimiento de EX-029-D13.
 
 **El techo global de D-13 no se cambia: sigue en USD 20/mes.** Lo que cambia, por decisión
 del usuario del 2026-09-27 (H-2), es que el **sublímite AWS de USD 5/mes queda suspendido

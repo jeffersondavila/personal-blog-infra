@@ -359,6 +359,12 @@ class TerraformVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "PLAN_FORMAT_OR_DRIFT"):
             plan_check(value, CONFIG, "existing", {})
 
+    def test_plan_from_cli_1_16_7_is_rejected(self):
+        value = plan()
+        value["terraform_version"] = "1.16.7"
+        with self.assertRaisesRegex(Stop, "PLAN_FORMAT_OR_DRIFT"):
+            plan_check(value, CONFIG, "existing", {})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,23 +2,18 @@
 # personal-blog-infra — Terraform: salidas (Task/025)
 #
 # Las salidas no son decoracion: son el contrato que consume el verificador del
-# laboratorio. Sin el endpoint no se puede ejercer el camino critico, y sin los
-# nombres no se puede comprobar la AUSENCIA de cada recurso tras el destroy.
+# laboratorio y el root HTTP separado. El endpoint pertenece a terraform-api;
+# estos nombres permiten comprobar la AUSENCIA de los recursos de aplicacion.
 # ---------------------------------------------------------------------------
 
-output "endpoint_del_api" {
-  value       = module.api_http.endpoint
-  description = "URL base de la HTTP API. Es donde se hace el GET /health real."
+output "arn_de_invocacion_de_la_funcion" {
+  value       = module.computo.arn_de_invocacion
+  description = "Contrato explicito hacia terraform-api; no otorga permiso de invocacion."
 }
 
-output "id_del_api" {
-  value       = module.api_http.id
-  description = "Identificador de la API."
-}
-
-output "nombre_del_stage" {
-  value       = module.api_http.nombre_del_stage
-  description = "Stage desplegado."
+output "lambda_timeout_s" {
+  value       = var.lambda_timeout_s
+  description = "Limite de Lambda que consume el root API para acotar su espera."
 }
 
 output "nombre_de_la_funcion" {

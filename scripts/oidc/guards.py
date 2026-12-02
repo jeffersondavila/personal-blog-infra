@@ -11,7 +11,7 @@ ROLE = "PersonalBlogGitHubOidcValidation"
 HUMAN = "PersonalBlogAdministrator"
 HOST = "token.actions.githubusercontent.com"
 # Pinned CLI for live plans. Must match scripts/laboratorio/herramientas.py; a test enforces it.
-TERRAFORM_VERSION = "1.16.7"
+TERRAFORM_VERSION = "1.17.1"
 AUDIENCE = "sts.amazonaws.com"
 PREFIX = "repo:jeffersondavila@60154716/personal-blog-infra@1313255836"
 TASK = "Task/028-GitHub-OIDC-AWS"

@@ -203,6 +203,13 @@ flowchart TD
 Regla: **AWS real es siempre la autoridad final.** Un comportamiento observado en Floci es
 una hipótesis hasta que la ETAPA 10 lo confirma.
 
+En el Modo A, Task032 I11 fija el PostgreSQL local por digest del OCI verificado
+y documenta el arranque del blog con Portainer en pausa. La reproducción y el
+ensayo de Compose corresponden al desarrollo local. RDS privado y el ciclo
+Floci conservan sus propias evidencias y pendientes.
+[PostgreSQL local](../../docker/postgres/README.md) ·
+[Iteración 11](../task-reports/TASK-032-report.md#15-iteración-11--adopción-postgresql-y-pausa-portainer-2026-11-24).
+
 ---
 
 ## 4. Portabilidad de Terraform
@@ -342,6 +349,40 @@ emulador, así que **no es una diferencia de paridad** y se espera también en A
 gate productivo la rechaza y rige DN-2. Desde entonces el verificador del laboratorio juzga
 `resource_drift` con una lista **cerrada** por dirección, acciones, atributos exactos y forma
 de la transición ([reporte §15](../task-reports/TASK-031-report.md#15-h-031-1a--resolución-del-bloqueo-de-domain_dns_ips-2026-10-03)).
+
+#### 4.1.1.2 Separación de Lambda y API — Task032
+
+**2026-11-04 — DH-032-1 autorizada para implementación offline.** Task032 extrae
+`api_http` del root de aplicación a **`terraform-api`**, que llama al módulo original
+`terraform/modulos/api_http`. La definición de sus recursos no se duplica. La topología
+de cuatro roots es idéntica en laboratorio y producción; no introduce condiciones por
+entorno ni necesita `-target` o `terraform_remote_state`.
+
+| Orden de creación / reconciliación | Root | Ownership y contrato |
+| --- | --- | --- |
+| 1 | `terraform-medios` | Bucket de medios; publica su nombre y ARN |
+| 2 | `terraform-datos` | Red, RDS y recursos de datos existentes; consume el ARN del bucket |
+| 3 | `terraform` | Lambda de aplicación, rol, logs y parámetros de configuración; consume medios y publica nombre, invoke ARN y timeout de Lambda |
+| 4 | `terraform-api` | HTTP API, integración, ruta, stage y permiso de invocación; recibe el contrato público de Lambda por variables explícitas |
+
+La destrucción recorre **API → aplicación → datos → medios**. Cada root conserva su
+propio backend, plan y state; cada recurso tiene un solo propietario. Los comandos de
+validación, rollback y recuperación deben respetar los mismos límites. El rollback de
+un artefacto actualiza aplicación y conserva API en modo lectura.
+
+Un state anterior de aplicación que todavía administre API o su permiso de invocación
+**se rechaza**: se conserva para revisión, sin borrado, importación ni migración automática.
+Las topologías de dos y tres roots descritas antes son las de sus iteraciones históricas.
+Los ensayos nuevos de Task032 usan estados y backends aislados; no reutilizan esos estados
+ni modifican la custodia productiva de Task031.
+
+La separación permite planificar Lambda sin recursos de API Gateway y comprobar una
+invocación directa antes de crear API en el ensayo local. Validar después el camino HTTP
+existente es regresión del laboratorio de esta separación; **no inicia Task033 ni autoriza
+desplegar API en AWS**. DH-032-2 sigue pendiente: no cambia D-23 ni incorpora un lector SSM.
+Estado y evidencia del ciclo de cuatro roots en [§7.1](#71-evidencia-de-task032--dh-032-1),
+la [ficha](../tasks/TASK-032-deploy-aws-lambda.md), el
+[diseño](task032-lambda-design.md) y el [reporte](../task-reports/TASK-032-report.md).
 
 ### 4.2 La aplicación no depende de Floci
 
@@ -586,6 +627,17 @@ real*. En ningún punto se afirma que algo sea «idéntico a AWS».
 
 ## 7. Matriz de paridad
 
+**Historia de Task032, iteración offline (2026-10-26/27 local):** el módulo `computo` incorpora
+validaciones del contrato del artefacto y capacidad; el ZIP incorpora la CA regional con
+pin y controles negativos. Son controles de configuración/artefacto, **no evidencia de
+TLS, IAM, VPC ni rendimiento en AWS**. La topología actual de tres roots no se modifica;
+su separación de API se presenta como [propuesta pendiente](task032-lambda-design.md).
+Los resultados y las pruebas todavía pendientes figuran en el
+[reporte de Task032](../task-reports/TASK-032-report.md). No se reclasifica ningún recurso
+como validado en AWS por estas comprobaciones. Los 890 casos pendientes de PostgreSQL y
+MinIO aprobaron en servicios locales efímeros; no son evidencia de Lambda→RDS/S3 en AWS
+ni un ciclo Floci del grafo pendiente de aprobación.
+
 Matriz **canónica y evolutiva**. Es el único lugar donde el proyecto declara qué grado de
 paridad tiene cada servicio.
 
@@ -678,6 +730,99 @@ real, nunca con expectativas.
 3. **Nunca se marca «paridad completa».** Ese estado no existe en esta matriz, a propósito.
 4. Si Floci deja de soportar algo tras una actualización, la celda **retrocede** y se
    registra el motivo.
+
+### 7.1 Evidencia de Task032 — DH-032-1
+
+**Actualización 2026-11-08.** La separación en cuatro roots de §4.1.1.2 está autorizada e
+implementada para validación offline. **Ciclo completo Floci exit 0**, con 60 recursos
+(medios 8, datos 39, aplicación 8, API 5), reconstrucción y dos teardowns con ausencia por
+API en 14 categorías. Retirada del emulador exit 0, sin residuos. Esta evidencia nueva
+es local y conserva la historia de tres roots. Resultados y límites en el
+[reporte de Task032](../task-reports/TASK-032-report.md).
+
+**Iteración 7, 2026-11-11.** Actualización offline autorizada de Terraform a
+**1.17.1** y AWS Provider a **6.72.0**. Los siete roots actuales aprobaron los
+28 gates y 99 pruebas en copia Linux sin red, con locks readonly e integridad
+de los artefactos oficiales. La topología, contratos, imagen Floci 2.3.0 y
+runtime fijados conservan su definición. La recalificación del ciclo utiliza
+estados efímeros independientes. El ciclo nuevo dio **exit 1** por timeout de
+Invoke al reconstruir Lambda: límite del cliente 30 s y health 200 local tras
+33 s. Las fases previas aprobaron y la continuación se registra separadamente;
+no se convierte ese resultado tardío en un ciclo ininterrumpido aprobado.
+La continuación con el mismo límite dio exit 0: Lambda y HTTP 200, segunda
+destrucción y ausencia en 14 categorías. Retirada sin recursos de Floci restantes;
+los siete contenedores habituales permanecen intactos. El fallo de transporte
+del ciclo original sigue abierto.
+Resultados y retirada se registran en el
+[reporte §11](../task-reports/TASK-032-report.md#11-iteración-7--actualización-coordinada-autorizada-2026-11-11).
+No aporta evidencia de IAM efectivo, TLS de RDS ni de entrega SQL en AWS;
+DH-032-2 continúa pendiente. En la iteración 7 la identidad de Terraform en S-09
+quedó pendiente de aprobación separada. La **iteración 8** aplica el diff exacto
+autorizado: coherencia exit 0 y 120 pruebas de seguridad aprobadas, sin nuevas
+aceptaciones. Los nueve hallazgos de las otras imágenes siguen bloqueando el
+comparador de informes. No se repite el ciclo ni se cambian límites de ejecución
+o transporte; las observaciones anteriores conservan su alcance local.
+
+| Comprobación | Alcance de la evidencia actual |
+| --- | --- |
+| Ownership y contrato de API | Variables explícitas de nombre/invoke ARN/timeout; cuenta y región verificadas contra el destino; API fuera del root de aplicación |
+| Invocación de Lambda independiente | `/health` 200 por Invoke directo antes de crear API; después HTTP API→Lambda 200, runtime efectivo y SDK verificados |
+| Camino HTTP y lifecycle de los cuatro roots | Idempotencia de medios/aplicación/API exit 0; datos exit 2 solo por las 6 clases y 16 entradas ya declaradas, sin ampliarlas. Drift controlado reconciliado; reconstrucción HTTP 200 y dos ausencias verificadas |
+| SQL, secretos y red productivos | Sin evidencia nueva de AWS; DH-032-2 pendiente, D-23 intacta |
+
+No cambia ningún estado de validación AWS de las filas anteriores. RDS permanece en modo
+mock del laboratorio: este ciclo no demuestra TLS/SQL, cifrado, autorización efectiva,
+tráfico de Lambda hacia RDS/S3/SSM ni rendimiento en AWS.
+
+#### 7.1.1 Identidad de Terraform conservada en documentación versionada
+
+La entrada S-09 de Terraform 1.17.1 identifica el ZIP **linux_amd64** usado por CI.
+La firma de sumas se verificó el **2026-11-11 UTC** con la clave HashiCorp ya fijada;
+la iteración 8 reutiliza esa comprobación y aplica el diff expresamente autorizado.
+
+| Evidencia de identidad | Valor |
+| --- | --- |
+| ZIP | `terraform_1.17.1_linux_amd64.zip` |
+| SHA-256 del ZIP | `4638628058e71a55212b1c563712eac03b902128f40740f3dc8174df12135061` |
+| SHA-256 del archivo de sumas | `409e0070c49c6d754d2cd52883ce7cef03fc3f190d13c97150035b9a181027cb` |
+| SHA-256 de la firma de sumas | `78279dbdc5a948fde11156fc0c93495c577818ae7b699e2225df2fff1a026965` |
+| Clave primaria GPG | `C874011F0AB405110D02105534365D9472D7468F` |
+| Subclave firmante GPG | `374EC75B485913604A831CC7C820C6D5CD27AB87` |
+
+Fuentes permanentes: [sumas oficiales](https://releases.hashicorp.com/terraform/1.17.1/terraform_1.17.1_SHA256SUMS)
+y [firma oficial de las sumas](https://releases.hashicorp.com/terraform/1.17.1/terraform_1.17.1_SHA256SUMS.72D7468F.sig).
+El workflow de CI verifica la firma y el SHA antes del escaneo; el lanzador fija
+el mismo SHA y la coherencia S-09 comprueba que los tres coincidan. El
+[reporte §11.1](../task-reports/TASK-032-report.md#111-procedencia-implementación-y-tdd)
+conserva también las cuatro identidades Linux/Windows de CLI y provider y el
+alcance de su verificación. Los logs temporales complementan este registro;
+no son la única fuente de procedencia. Esta identidad no acepta vulnerabilidades:
+Terraform mantiene `accepted_findings: []`, y la medición CVE conserva su fecha.
+
+La revisión documental del **2026-11-15** confirmó que el baseline conserva
+exactamente el JSON autorizado y que los resultados de coherencia y seguridad
+del 11 de noviembre local mantienen sus inputs. No se repitió el ciclo ni se
+actualizó ninguna celda de validación AWS. Los nueve hallazgos pendientes
+corresponden a imágenes del Compose de desarrollo; su remediación no modifica
+por sí misma los artefactos productivos RDS, S3 o API Gateway.
+
+**Iteración 9, 2026-11-15:** se construyó un candidato PostgreSQL 17.11 local con
+solo los tres parches autorizados y builds finales byte a byte reproducibles.
+Los tres HIGH originales desaparecen; respecto al control con la misma DB fresca,
+el candidato conserva 19 HIGH y 7 MEDIUM. El gate `zero-tolerance` sigue en exit 1 y
+la receta candidata no se promueve. La evidencia SQL/migraciones/respaldo de este
+ensayo sintético no valida RDS ni modifica las celdas AWS de la matriz.
+[Resultados y límites](../task-reports/TASK-032-report.md#13-iteración-9--candidato-aislado-postgresql-y-revisión-de-portainer-2026-11-15).
+
+**Iteración 10, 2026-11-24.** Otro candidato local conservó PostgreSQL 17.11
+y los parches de I9. `krb5-libs` 1.22.3-r0, `libxslt` 1.1.43-r4 y `libxml2`
+2.13.9-r3 quedan validados con inventario de 45 paquetes, reconstrucción
+idéntica y gate PostgreSQL exit 0. Aprobaron arranque, migraciones y conexión,
+XML/XSLT, bibliotecas, respaldo/restauración y persistencia. Los cinco CHECK
+mantienen su diferencia textual y equivalencia semántica medida. La imagen
+candidata queda pendiente de adopción bajo aprobación. Se conserva el alcance
+local del ensayo y el estado de las celdas AWS.
+[Evidencia de la iteración 10](../task-reports/TASK-032-report.md#14-iteración-10--evaluación-aislada-de-postgresql-y-portainer-2026-11-24).
 
 ---
 
@@ -1077,3 +1222,11 @@ bootstrap OIDC local privado hasta materialización/migración por Task/030, ant
 del primer apply de aplicación. ETAPA 10 incorpora la excepción explícita del
 bootstrap S3 dedicado sin duplicar los módulos de aplicación Task/025.
 [Runbook](../runbooks/github-oidc-bootstrap.md).
+
+
+**Task032 DH-032-2.** Los mismos módulos declaran el endpoint SSM de interfaz
+en el root de datos. En offline se validan el grafo, los permisos, las guardas
+y el arranque del ZIP con SSM sintético. La resolución privada de DNS, la
+evaluación efectiva de la política del endpoint y de KMS y el TLS con RDS se
+comprueban contra AWS con autorización. La sonda Invoke local conserva su
+presupuesto de transporte de I14. [Runbook](../runbooks/task032-primer-plan-lambda.md).

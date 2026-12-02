@@ -1,5 +1,20 @@
 # Runbook — Recuperar o reconstruir un despliegue
 
+> **Actualización de Task032 — 2026-11-04, DH-032-1 autorizada offline.** El laboratorio
+> incorpora cuatro roots: **medios → datos → aplicación → API**, con destrucción inversa
+> y state propio por root. `terraform-api` reutiliza `api_http`; API recibe nombre,
+> invoke ARN y timeout de Lambda mediante variables explícitas. La separación se aplica
+> igual a local y producción; solo se ejecuta contra Floci. La validación local de API
+> conserva la regresión existente y **no inicia Task033 ni autoriza desplegarla en AWS**.
+> DH-032-2 sigue pendiente; D-23 y los secretos SQL de Task031 no se modifican.
+> [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) ·
+> [Diseño](../architecture/task032-lambda-design.md) ·
+> [Reporte](../task-reports/TASK-032-report.md).
+>
+> Las notas fechadas de Task030/031 que siguen describen sus topologías y ensayos
+> históricos. Para el estado de comprobación del ciclo nuevo, ver
+> [§4.1](#41-task032--ciclo-de-cuatro-roots).
+
 > **Alcance futuro RDS — Task/028.2, aprobada el 2026-09-27.** Este runbook conserva
 > el alcance probado de Task/026. Task/031 H-031-1/H-031-1A amplía el laboratorio con
 > tres roots, **21 recursos de datos**, guardas e inventario de red/RDS en modo mock.
@@ -64,6 +79,19 @@ se exige inventario, inspección `boto3`, runtime correcto y `/health` = 200.
 Si el plan no se puede explicar por la ausencia o el `apply` parcial observado,
 **ABORTAR**, incluso si la lista cerrada lo permitiría.
 
+**Task032, DH-032-1 (2026-11-04):** el orden vigente de reconciliación es
+**medios → datos → aplicación → API**. Cada root revisa su plan y exige su propia
+confirmación cuando cambia. Aplicación publica su contrato antes de preparar API;
+un fallo detiene los roots siguientes. `validar` agrega salidas de ambos propietarios
+sin confundirlas; un rollback de artefacto modifica solo aplicación y lee API.
+Los comandos no leen `terraform_remote_state` ni usan `-target`.
+
+Si el state de aplicación todavía contiene recursos de API o su permiso, detenerse y
+conservarlo para una migración explícitamente revisada. La extracción del módulo no
+autoriza destruir esos recursos ni moverlos automáticamente a otro state. Los ejemplos
+heredados de Task026 muestran la mecánica de comandos; en Task032 se utiliza el ZIP ya
+verificado y su manifiesto conservado, sin reconstruir artefactos con evidencia vigente.
+
 > **Ampliado el 2026-10-03 por `Task/031` (H-031-1), aprobada el 2026-10-21.** Orden de reconciliación:
 > **medios → datos → aplicación**, cada root con su plan y su confirmación si cambia; un
 > reemplazo o una destrucción en datos se rechazan antes del apply.
@@ -118,6 +146,32 @@ plan de datos solo tolera las diferencias estrechas del emulador declaradas en l
 > La fuente es `scripts/laboratorio/laboratorio.py`. El resumen del ciclo imprime lo observado en las dos secciones,
 > ya juzgado contra esas listas.
 
+### 4.1 Task032 — ciclo de cuatro roots
+
+Para un ensayo nuevo y exclusivamente offline, usar una copia de fuentes sin states ni
+backends generados anteriores y un `PERSONAL_BLOG_CACHE` nuevo fuera de Git. Aportar el ZIP
+de aplicación y su manifiesto existentes y `PERSONAL_BLOG_EJECUTOR_ZIP` apuntando al ZIP
+H-031-6 ya construido: el lanzador exige su pin antes de datos. Las imágenes por digest y
+el provider fijado deben estar disponibles localmente; el ensayo usa un mirror exclusivo
+sin descargas. Si falta un artefacto, detener y aportar su ruta, conservando el log y el
+estado del ensayo; no reconstruir ni sustituir una evidencia válida automáticamente.
+
+**2026-11-08: ciclo completo, exit 0.** El ensayo iniciado el 2026-11-04 y reanudado sin
+reinicializar sus states validó Lambda directa antes de API, contratos y ownership de los
+cuatro states, HTTP 200, idempotencia, drift controlado, dos teardowns con ausencia por
+APIs en 14 categorías y reconstrucción con HTTP 200. La retirada del emulador dio exit 0,
+sin residuos. Medios/aplicación/API convergieron en exit 0; datos solo presentó las seis
+clases y 16 entradas de drift ya declaradas. Se conservaron todos los controles y la
+evidencia del primer intento abortado por faltar la ruta del ZIP H-031-6. Los resultados
+históricos de tres roots de Task031 no se reescriben ni sustituyen este ensayo.
+
+Task032 ejecuta este ensayo en una copia de fuentes y con una ubicación de cache/estado
+dedicada, conservando los backends generados, configuraciones y states operativos existentes.
+Un error se registra y detiene el ciclo; retirar Floci no demuestra que Terraform haya
+destruido sus recursos. El [reporte de Task032](../task-reports/TASK-032-report.md) conserva
+el resultado real y sus limitaciones. Este ensayo local no demuestra SQL/TLS hacia RDS,
+IAM efectivo ni conectividad y costos productivos.
+
 ## 5. Estado perdido o incoherente
 
 En Windows, el estado local vive normalmente bajo
@@ -136,6 +190,19 @@ Floci.
 > ejecución anterior a la enmienda: **consérvala como evidencia y no la reutilices**. El
 > orden de recuperación es el de creación —medios primero, porque el grafo de aplicación
 > recibe su nombre y su ARN como entradas— y el de destrucción es el inverso.
+
+**Topología de Task032 desde DH-032-1, 2026-11-04:** cuatro estados independientes bajo
+la ubicación de estado local elegida para el ensayo:
+
+- `estado/local/medios/terraform.tfstate` — bucket de medios;
+- `estado/local/datos/terraform.tfstate` — red y RDS, con sus recursos de datos existentes;
+- `estado/local/aplicacion/terraform.tfstate` — función, parámetros, logs y rol, **sin API**;
+- `estado/local/api/terraform.tfstate` — API HTTP, integración, ruta, stage y permiso.
+
+Las rutas del bloque anterior son historia de la distribución previa; no se reasigna su
+contenido por cambiar el código. Si contienen API dentro de aplicación, la guarda rechaza
+su reutilización y se exige revisión de migración. No borrar ni sobrescribir states o
+backends generados para hacer que coincidan con la topología nueva.
 
 Si falta y las APIs aún muestran recursos:
 

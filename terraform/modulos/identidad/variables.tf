@@ -23,8 +23,17 @@ variable "arn_del_grupo_de_logs" {
   description = "ARN del grupo de logs de la funcion."
 }
 
-variable "arns_de_parametros" {
-  type        = list(string)
-  default     = []
-  description = "ARN de los parametros SSM concretos que la funcion podria leer."
+variable "arn_de_la_funcion" {
+  type        = string
+  description = "ARN exacto de la función, usado para impedir llamadas EC2 desde su código."
+}
+
+variable "credencial_sql" {
+  type = object({
+    arn_del_parametro = string
+    id_endpoint_ssm   = string
+    arn_de_clave      = string
+    servicio_kms      = string
+  })
+  description = "Identidades exactas del parámetro de blog_app, endpoint y clave aws/ssm."
 }

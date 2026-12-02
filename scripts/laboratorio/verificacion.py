@@ -38,13 +38,14 @@ class ErrorDeVerificacion(RuntimeError):
     """Una comprobacion funcional no dio el resultado que se esperaba."""
 
 
-def cliente(destino, servicio: str, *, clave: str, secreto: str) -> ClienteAws:
+def cliente(destino, servicio: str, *, clave: str, secreto: str, tiempo_limite: int = 30) -> ClienteAws:
     """Cliente apuntado al endpoint YA VALIDADO de ese servicio."""
     return ClienteAws(
         endpoint=destino.endpoints[servicio],
         region=destino.region,
         clave_de_acceso=clave,
         clave_secreta=secreto,
+        tiempo_limite=tiempo_limite,
     )
 
 
@@ -297,9 +298,9 @@ def describir_funcion(destino, *, nombre: str, clave_aws: str, secreto: str) -> 
 
 
 def invocar_funcion(
-    destino, *, nombre: str, evento: Mapping[str, Any], clave_aws: str, secreto: str
+    destino, *, nombre: str, evento: Mapping[str, Any], clave_aws: str, secreto: str, tiempo_limite: int = 30,
 ) -> tuple[int, Any]:
-    lam = cliente(destino, "lambda", clave=clave_aws, secreto=secreto)
+    lam = cliente(destino, "lambda", clave=clave_aws, secreto=secreto, tiempo_limite=tiempo_limite)
     estado, datos = lam.llamar(
         servicio="lambda",
         metodo="POST",

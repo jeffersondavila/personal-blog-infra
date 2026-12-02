@@ -44,8 +44,15 @@ resource "aws_lambda_function" "backend" {
   runtime       = var.runtime
   architectures = [var.arquitectura]
 
-  memory_size = var.memoria_mb
-  timeout     = var.timeout_s
+  memory_size                    = var.memoria_mb
+  timeout                        = var.timeout_s
+  reserved_concurrent_executions = var.concurrencia_reservada
+
+  vpc_config {
+    subnet_ids                  = toset(var.red_de_lambda.ids_de_subredes)
+    security_group_ids          = [var.red_de_lambda.id_sg_lambda]
+    ipv6_allowed_for_dual_stack = false
+  }
 
   # Las variables se fusionan en un unico mapa: las BLOG_* que la aplicacion lee
   # y las del SDK que el contenedor necesita para hablar con el destino. Con el

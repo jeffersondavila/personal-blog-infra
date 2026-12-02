@@ -1,5 +1,22 @@
 # ROADMAP — Blog Personal
 
+**2026-12-01 (America/Guatemala) — Task032 En progreso, Lambda privada desplegada.**
+Red SSM en dos AZ y Lambda con el ZIP definitivo, acceso efectivo a RDS con
+TLS y a S3 privado. API Gateway corresponde a Task033. El informe de Task032
+registra los controles del plan, pruebas productivas y condiciones de cierre.
+[Reporte de ejecución](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
+
+**2026-11-10 (America/Guatemala) — Task032 En progreso, H-032-1 offline autorizado.**
+Participan infra y backend (CA del ZIP y Pillow 13.0.0 con locks reproducibles).
+La regresión de Pillow y los dos ZIP quedaron validados. DH-032-1 aprobada e implementada: API separada
+reutilizando su módulo original, cuatro roots y contrato Lambda por variables. Entrega
+del secreto, D-23 y presupuesto siguen pendientes de DH-032-2. Ciclo completo Floci exit 0:
+cuatro roots, Lambda directa/HTTP, reconstrucción y dos ausencias verificadas. El reporte
+conserva sus límites; no hay autorización de AWS ni publicación. Task033 no se inicia.
+**31/41 aprobadas**, ETAPA 10 **2/7**; **1 En progreso y 9 Pendientes**.
+Esta entrada sustituye el estado anterior de Task032; la historia fechada debajo se conserva.
+[Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Reporte](../task-reports/TASK-032-report.md).
+
 **2026-10-27 — `Task/031.1-Corregir-Discrepancias-Documentales-Pre-Task032` Lista para validación.** Mantenimiento
 documental **fuera de las 41**. La auditoría previa a `Task/032` encontró **nueve discrepancias verificadas** (H1–H9)
 entre la documentación vigente y el estado aprobado, todas documentales. Se corrigen sin cambiar decisiones, código
@@ -793,7 +810,7 @@ otro modelo en `Task/039`. El hito añade «diseño RDS preparado», sin provisi
 | --- | --- | --- | --- | --- |
 | `Task/030-Desplegar-Amazon-S3` | Bucket. CORS. Políticas. URLs prefirmadas. Lifecycle. Object storage y medios. Valida `S3Storage` contra S3 real. Resuelve **D-08**. **Excepción D-06:** bootstrap independiente del bucket de estado y protecciones, migración OIDC y custodia/migración del estado del propio bootstrap; extinguir EX-028-C7 antes de aplicar aplicación. *(Enmienda `Task/028.2`: se retiran el **destino de los backups del VPS** y la **materialización de D-16**, que pierden objeto con los backups administrados de RDS. Una política de bucket con `aws:SourceVpce` no debe romper las URLs prefirmadas del navegador.)* | infra | 029 | **Aprobada** (2026-09-29) — [ficha](../tasks/TASK-030-deploy-amazon-s3.md); **H-030-2 COMPLETO** con **EX-028-C7 Extinguida**; **D-08 Resuelta (MVP)**; S3 de medios aplicado y convergente; DEF-030-1/2/3 corregidos |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | **Nombre y alcance fijados por `Task/028.2`, aprobada el 2026-09-27** *(antes `Task/031-Desplegar-SSM-y-CloudWatch`, dependiente de 029)*. **SSM `SecureString`** para los secretos de la Lambda, con permisos IAM mínimos. **CloudWatch mínimo**: logs y métricas nativas, retención corta y explícita (**D-11**), alarmas mínimas. **Integración AWS → Grafana Cloud**: decide **e implementa** **D-20** con modelo IAM de solo lectura, previa verificación de **D-19**. **Solo AWS.** Además: **VPC, subnets, security groups y rutas o *endpoints*** elegidos en **D-22**; **RDS privado** con *parameter group*, KMS y credenciales según **D-23**; **acceso operativo privado** según **D-24**; **restore sintético y PITR** demostrados con integridad y tiempos (**D-10**); runbooks, inventarios y guardas ampliados antes de operar esos recursos; filas de la matriz de paridad. Se aplica con identidad operativa humana, mínima y autorizada; no con el rol de `Task/028` ni con el de CI de `Task/039` | infra | 030 | **Aprobada** (2026-10-21) — [ficha](../tasks/TASK-031-deploy-network-rds-ssm-cloudwatch.md); red privada, RDS privada, SSM, alarmas de D-11, rol de D-20 y ejecutora de D-24 aplicados y convergentes; PITR real con integridad; excepciones 5, 6 y 8 aceptadas; **D-20 Resuelta**, **D-11 y D-19 abiertas** |
-| `Task/032-Desplegar-AWS-Lambda` | Función FastAPI en Lambda por **artefacto ZIP**. IAM. **Configuración no secreta por variables de entorno y secretos desde SSM.** `DATABASE_URL` apuntando a **PgBouncer**, con **TLS** hacia el VPS. Límites (**D-12**). **Reserved Concurrency** coherente con el pool de PgBouncer. *Wiring* de `S3Storage`. **Logging compatible con la observabilidad elegida.** *(Enmienda `Task/028.2`: la Lambda **se conecta a la VPC** y `DATABASE_URL` apunta a **RDS** con **TLS verificado**; secretos entregados según **D-23**; *Reserved Concurrency*, pool y *timeouts* **medidos** frente a `max_connections`; latencia `Lambda ↔ RDS` medida; tráfico real a PostgreSQL, S3, SSM y logs **sin NAT**, según el diseño aprobado; señales de la Lambda con la política **D-11**.)* | infra; backend si **D-23** exige lector de secretos en *runtime* | 030, 031 | Pendiente |
+| `Task/032-Desplegar-AWS-Lambda` | FastAPI en Lambda privada por ZIP. Rol IAM mínimo, endpoint SSM de interfaz en dos AZ para `blog_app` (**D-23**), RDS con TLS `verify-full` y S3 por gateway existente. Memoria, tiempo de ejecución, concurrencia y pool medidos según **D-12**. Retención explícita según **D-11**. | infra y backend | 030, 031 | **En progreso** — endpoint y Lambda desplegados, Invoke validado. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Diseño](../architecture/task032-lambda-design.md) |
 | `Task/033-Desplegar-API-Gateway` | **HTTP API**. Rutas hacia la Lambda. CORS. Throttling. Dominio del API si corresponde. *(Enmienda `Task/028.2`: logs y métricas del API con la política **D-11** fijada en `Task/031`.)* | infra | 032 | Pendiente |
 | `Task/034-Desplegar-Cloudflare-Pages` | **Cloudflare Pages**: build de React, variables del build y publicación de la SPA. **Owner del despliegue del frontend**; DNS, CDN y WAF son de `Task/035`. | infra, frontend | 033 | Pendiente |
 | `Task/035-Configurar-DNS` | Dominio principal, `www`, `api` y `media` si corresponde. **DNS, CDN y WAF de Cloudflare.** Resuelve **D-07**; la topología lógica ya viene fijada por **D-15** (`Task/011`). | infra | 034 | Pendiente |

@@ -1,12 +1,14 @@
-# Misma serie PostgreSQL 17. El runtime arranca directamente como postgres.
-ARG POSTGRES_IMAGE=postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-FROM ${POSTGRES_IMAGE}
-# Parches exactos del repositorio oficial de la MISMA rama Alpine.
-RUN apk add --no-cache libcrypto3=3.5.9-r0 libssl3=3.5.9-r0 libuuid=2.42.3-r1 \
-    && rm /usr/local/bin/gosu \
-    && mkdir -p /backup && chown postgres:postgres /backup
-# /backup es el area de intercambio del runbook de respaldo. Se crea AQUI y no
-# solo en el Compose porque un volumen nombrado nuevo hereda contenido y
-# propietario del directorio de la imagen: creado sobre la marcha por Docker
-# naceria como root y el proceso, que ya no lo es, no podria escribir en el.
+# PostgreSQL 17.11 sobre el OCI de Task032 I9, verificado antes de configurar el contexto.
+# El contexto pg_i9 se suministra por digest desde el paquete de insumos.
+FROM pg_i9
+USER root
+RUN --mount=type=bind,source=apks,target=/offline-apks,readonly \
+    cd /offline-apks \
+    && sha256sum -c SHA256SUMS \
+    && apk verify krb5-libs-1.22.3-r0.apk libxslt-1.1.43-r4.apk libxml2-2.13.9-r3.apk \
+    && apk --no-logfile add --no-network --no-cache \
+        krb5-libs=1.22.3-r0 libxslt=1.1.43-r4 libxml2=2.13.9-r3 \
+        /offline-apks/krb5-libs-1.22.3-r0.apk \
+        /offline-apks/libxslt-1.1.43-r4.apk \
+        /offline-apks/libxml2-2.13.9-r3.apk
 USER postgres

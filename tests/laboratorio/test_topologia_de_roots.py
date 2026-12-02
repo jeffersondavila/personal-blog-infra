@@ -39,6 +39,20 @@ from laboratorio import laboratorio as lanzador  # noqa: E402
 
 BUCKET = "blog-lab-medios"
 ARN = f"arn:aws:s3:::{BUCKET}"
+DESTINO = SimpleNamespace(modo="local", region="us-east-1", cuenta_esperada="000000000000")
+CONTRATO_DE_APLICACION = {
+    "nombre_de_la_funcion": "blog-lab-backend",
+    "arn_de_invocacion_de_la_funcion": "arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:000000000000:function:blog-lab-backend/invocations",
+    "lambda_timeout_s": 30,
+    "bucket_de_medios": BUCKET,
+    "grupo_de_logs": "/aws/lambda/blog-lab-backend",
+    "parametros": ["/blog-lab/local/storage_region"],
+}
+CONTRATO_DE_API = {"id_del_api": "api-lab", "endpoint_del_api": "http://api-lab.localhost.floci.io:4566", "nombre_del_stage": "$default"}
+ESTADO_DE_API = "\n".join(f"module.api_http.{tipo}.{nombre}" for tipo, nombre in (
+    ("aws_apigatewayv2_api", "backend"), ("aws_apigatewayv2_integration", "backend"),
+    ("aws_apigatewayv2_route", "predeterminada"), ("aws_apigatewayv2_stage", "principal"),
+    ("aws_lambda_permission", "api")))
 
 #: Los comandos que crean, reconcilian, leen o destruyen infraestructura. Todos
 #: deben conocer los tres roots; `inspeccionar-sdk` no toca Terraform.
@@ -54,6 +68,7 @@ class CorredorDeMentira:
         self._fallar_en = fallar_en or ()
 
     def __call__(self, binario, destino, argumentos, *, raiz=None, **resto):
+        import json
         nombre_del_root = Path(raiz).name if raiz is not None else "<sin raiz>"
         operacion = argumentos[0] if argumentos else ""
         if argumentos[:2] == ["output", "-json"]:
@@ -64,6 +79,14 @@ class CorredorDeMentira:
                 f"fallo simulado en {nombre_del_root}/{operacion}"
             )
         salida = self._salidas.get((nombre_del_root, operacion), "")
+        if operacion == "output" and (nombre_del_root, operacion) not in self._salidas:
+            contrato = {"terraform": CONTRATO_DE_APLICACION, "terraform-api": CONTRATO_DE_API}.get(nombre_del_root)
+            if contrato is not None:
+                salida = json.dumps({k: {"value": v} for k, v in contrato.items()})
+        if operacion == "show" and nombre_del_root == "terraform-api" and (nombre_del_root, operacion) not in self._salidas:
+            salida = json.dumps({"resource_changes": []})
+        if operacion == "state" and nombre_del_root == "terraform-api" and (nombre_del_root, operacion) not in self._salidas:
+            salida = ESTADO_DE_API
         if operacion == "show" and not salida:
             import json
             salida = json.dumps({"resource_changes": [{
@@ -95,6 +118,9 @@ def herramental_de_mentira(corredor, *, vaciados=None):
     def escribir_datos(destino, medios=None):
         variables.append(f"datos:{(medios or {}).get('arn_del_bucket')}")
 
+    def escribir_api(destino, aplicacion):
+        variables.append(f"api:{aplicacion['nombre_de_la_funcion']}")
+
     def vaciar(destino, *, bucket, **resto):
         registro_de_vaciados.append(bucket)
         return len(registro_de_vaciados)
@@ -106,6 +132,7 @@ def herramental_de_mentira(corredor, *, vaciados=None):
         escribir_variables_de_aplicacion=escribir_aplicacion,
         vaciar_bucket=vaciar,
         escribir_variables_de_datos=escribir_datos,
+        escribir_variables_de_api=escribir_api,
     )
     return herramental, inicializados, variables, registro_de_vaciados
 
@@ -126,6 +153,11 @@ CONTRATO_DE_DATOS = {
     "id_sg_admin": "sg-admin",
     "id_sg_rds": "sg-rds",
     "id_endpoint_s3": "vpce-s3",
+    "endpoint_ssm_de_lambda": {
+        "id": "vpce-00000000000000001",
+        "arn_del_parametro": "arn:aws:ssm:us-east-1:000000000000:parameter/blog-lab/datos/blog_app",
+    },
+    "endpoint_rds": "rds-simulado", "puerto_rds": 5432, "nombre_de_base": "blog_lab",
     "identificador_rds": "blog-lab-postgres",
     "nombre_del_parametro_master": "/blog-lab/datos/blogadmin",
 }
@@ -156,7 +188,7 @@ class OrdenCanonicoDeLosRootsTests(unittest.TestCase):
     def test_al_crear_medios_va_primero_y_datos_antes_que_aplicacion(self):
         secuencia = lanzador.secuencia_de_roots("crear")
         self.assertEqual(
-            [root.nombre for root in secuencia], ["medios", "datos", "aplicacion"]
+            [root.nombre for root in secuencia], ["medios", "datos", "aplicacion", "api"]
         )
 
     def test_al_destruir_el_orden_es_exactamente_el_inverso(self):
@@ -168,7 +200,7 @@ class OrdenCanonicoDeLosRootsTests(unittest.TestCase):
         for operacion in COMANDOS_DE_INFRAESTRUCTURA:
             with self.subTest(operacion=operacion):
                 nombres = {root.nombre for root in lanzador.secuencia_de_roots(operacion)}
-                self.assertEqual(nombres, {"medios", "datos", "aplicacion"})
+                self.assertEqual(nombres, {"medios", "datos", "aplicacion", "api"})
 
     def test_validar_no_se_limita_al_root_de_aplicacion(self):
         nombres = [root.nombre for root in lanzador.secuencia_de_roots("validar")]
@@ -185,7 +217,7 @@ class OrdenCanonicoDeLosRootsTests(unittest.TestCase):
 
     def test_los_roots_no_comparten_directorio_de_terraform(self):
         directorios = {root.directorio for root in lanzador.ROOTS_EN_ORDEN_DE_CREACION}
-        self.assertEqual(len(directorios), 3)
+        self.assertEqual(len(directorios), 4)
 
 
 class InventarioConscienteDeLosRootsTests(unittest.TestCase):
@@ -274,7 +306,7 @@ class ContratoEntreRootsTests(unittest.TestCase):
         corredor = CorredorDeMentira(salidas={("terraform-medios", "output"): salida_de_outputs()})
         herramental, inicializados, variables, _ = herramental_de_mentira(corredor)
         contrato = lanzador.contrato_del_root_de_medios(
-            Path("terraform.exe"), object(), aplicar=True, herramental=herramental
+            Path("terraform.exe"), DESTINO, aplicar=True, herramental=herramental
         )
         self.assertEqual(contrato["nombre_del_bucket"], BUCKET)
         self.assertEqual(contrato["arn_del_bucket"], ARN)
@@ -286,7 +318,7 @@ class ContratoEntreRootsTests(unittest.TestCase):
         corredor = CorredorDeMentira(salidas={("terraform-medios", "output"): salida_de_outputs()})
         herramental, _, _, _ = herramental_de_mentira(corredor)
         lanzador.contrato_del_root_de_medios(
-            Path("terraform.exe"), object(), aplicar=False, herramental=herramental
+            Path("terraform.exe"), DESTINO, aplicar=False, herramental=herramental
         )
         operaciones = [op for _, op in corredor.invocaciones]
         self.assertNotIn("apply", operaciones)
@@ -305,7 +337,7 @@ class ContratoEntreRootsTests(unittest.TestCase):
         herramental, _, variables, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.contrato_del_root_de_medios(
-                Path("terraform.exe"), object(), aplicar=True, herramental=herramental
+                Path("terraform.exe"), DESTINO, aplicar=True, herramental=herramental
             )
         self.assertNotIn("aplicacion", [v.split(":")[0] for v in variables])
 
@@ -314,7 +346,7 @@ class ContratoEntreRootsTests(unittest.TestCase):
         herramental, _, variables, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.contrato_del_root_de_medios(
-                Path("terraform.exe"), object(), aplicar=True, herramental=herramental
+                Path("terraform.exe"), DESTINO, aplicar=True, herramental=herramental
             )
         self.assertEqual({root for root, _ in corredor.invocaciones}, {"terraform-medios"})
 
@@ -332,7 +364,7 @@ class TeardownDeLosRootsTests(unittest.TestCase):
             herramental=herramental,
         )
         self.assertEqual(
-            corredor.roots("destroy"), ["terraform", "terraform-datos", "terraform-medios"]
+            corredor.roots("destroy"), ["terraform-api", "terraform", "terraform-datos", "terraform-medios"]
         )
 
     def test_el_bucket_se_vacia_antes_de_destruir_su_root(self):
@@ -360,6 +392,17 @@ class TeardownDeLosRootsTests(unittest.TestCase):
         self.assertNotIn("terraform-datos", corredor.roots("destroy"))
         self.assertNotIn("terraform-medios", corredor.roots("destroy"))
 
+    def test_un_fallo_en_api_no_destruye_ningun_otro_root(self):
+        corredor = CorredorDeMentira(fallar_en=[("terraform-api", "destroy")])
+        herramental, _, _, vaciados = herramental_de_mentira(corredor)
+        with self.assertRaises(lanzador.ErrorDelLaboratorio):
+            lanzador.destruir_los_roots(
+                Path("terraform.exe"), DESTINO, contrato={"nombre_del_bucket": BUCKET},
+                herramental=herramental,
+            )
+        self.assertEqual(corredor.roots("destroy"), ["terraform-api"])
+        self.assertEqual(vaciados, [])
+
     def test_un_fallo_en_datos_no_destruye_medios(self):
         corredor = CorredorDeMentira(fallar_en=[("terraform-datos", "destroy")])
         herramental, _, _, vaciados = herramental_de_mentira(corredor)
@@ -375,15 +418,42 @@ class TeardownDeLosRootsTests(unittest.TestCase):
 
 
 class SemanticaDeOperacionesTests(unittest.TestCase):
+    def test_destruir_se_reanuda_si_api_ya_fue_retirada(self):
+        corredor = CorredorDeMentira(salidas=salidas_base({
+            ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
+        }))
+        herramental, inicializados, _, _ = herramental_de_mentira(corredor)
+        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]):
+            contrato = lanzador.preparar_los_roots_para(
+                'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
+                herramental=herramental,
+            )
+        self.assertEqual(contrato['nombre_del_bucket'], BUCKET)
+        self.assertEqual(inicializados, ['medios', 'datos', 'aplicacion', 'api'])
+        self.assertNotIn('apply', [op for _, op in corredor.invocaciones])
+
+    def test_api_presente_con_state_vacio_no_permite_reanudar_teardown(self):
+        corredor = CorredorDeMentira(salidas=salidas_base({
+            ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
+        }))
+        herramental, _, _, _ = herramental_de_mentira(corredor)
+        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=['blog-lab-api']):
+            with self.assertRaises(lanzador.ErrorDelLaboratorio):
+                lanzador.preparar_los_roots_para(
+                    'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
+                    herramental=herramental,
+                )
+        self.assertNotIn('apply', [op for _, op in corredor.invocaciones])
+
     def test_rollback_lee_medios_y_datos_sanos_sin_aplicarlos(self):
         corredor = CorredorDeMentira(salidas=salidas_base())
         herramental, inicializados, variables, _ = herramental_de_mentira(corredor)
         contrato = lanzador.preparar_los_roots_para(
-            'rollback', Path('terraform.exe'), object(), Path('anterior.zip'),
+            'rollback', Path('terraform.exe'), DESTINO, Path('anterior.zip'),
             herramental=herramental,
         )
-        self.assertEqual(inicializados, ['medios', 'datos', 'aplicacion'])
-        self.assertEqual(variables, ['medios', f'datos:{ARN}', f'aplicacion:{BUCKET}'])
+        self.assertEqual(inicializados, ['medios', 'datos', 'aplicacion', 'api'])
+        self.assertEqual(variables, ['medios', f'datos:{ARN}', f'aplicacion:{BUCKET}', 'api:blog-lab-backend'])
         self.assertNotIn('apply', [op for _, op in corredor.invocaciones])
         self.assertIn(('terraform-medios', 'validate'), corredor.invocaciones)
         self.assertIn(('terraform-datos', 'validate'), corredor.invocaciones)
@@ -394,7 +464,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
         herramental, _, _, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.contrato_del_root_de_medios(
-                Path('terraform.exe'), object(), aplicar=False, herramental=herramental,
+                Path('terraform.exe'), DESTINO, aplicar=False, herramental=herramental,
             )
 
     def test_fallo_de_aplicacion_no_vacia_el_bucket(self):
@@ -402,7 +472,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
         herramental, _, _, vaciados = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.destruir_los_roots(
-                Path('terraform.exe'), object(), contrato={'nombre_del_bucket': BUCKET},
+                Path('terraform.exe'), DESTINO, contrato={'nombre_del_bucket': BUCKET},
                 herramental=herramental,
             )
         self.assertEqual(vaciados, [])
@@ -415,7 +485,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
         herramental, inicializados, _, _ = herramental_de_mentira(corredor)
         with patch.object(lanzador, 'exigir_confirmacion_del_plan') as confirmar:
             lanzador.preparar_los_roots_para(
-                'recuperar', Path('terraform.exe'), object(), Path('actual.zip'),
+                'recuperar', Path('terraform.exe'), DESTINO, Path('actual.zip'),
                 herramental=herramental,
             )
         self.assertEqual(inicializados, ['medios', 'datos', 'aplicacion'])
@@ -431,7 +501,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
         herramental, _, variables, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.mod_inventario.ErrorDeInventario):
             lanzador.preparar_los_roots_para(
-                'recuperar', Path('terraform.exe'), object(), Path('actual.zip'),
+                'recuperar', Path('terraform.exe'), DESTINO, Path('actual.zip'),
                 herramental=herramental,
             )
         self.assertNotIn('apply', [op for _, op in corredor.invocaciones])
@@ -444,7 +514,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
             lanzador, 'exigir_confirmacion_del_plan', side_effect=lanzador.ErrorDelLaboratorio('rechazado')
         ), self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.preparar_los_roots_para(
-                'recuperar', Path('terraform.exe'), object(), Path('actual.zip'),
+                'recuperar', Path('terraform.exe'), DESTINO, Path('actual.zip'),
                 herramental=herramental,
             )
         self.assertEqual(inicializados, ['medios'])
@@ -462,7 +532,7 @@ class VersionDesdeRunbookTests(unittest.TestCase):
             ('terraform-datos', 'output'): salida_de_datos(),
             ('terraform-datos', 'show'): json.dumps({'resource_changes': []}),
             ('terraform-datos', 'state'): 'module.red.aws_vpc.this\nmodule.base_de_datos.aws_db_instance.this\n',
-            ('terraform', 'output'): json.dumps({'bucket_de_medios': {'value': BUCKET}}),
+            ('terraform', 'output'): json.dumps({k: {'value': v} for k, v in CONTRATO_DE_APLICACION.items()}),
             ('terraform-medios', 'show'): json.dumps({'resource_changes': [{
                 'address': 'module.almacenamiento.aws_s3_bucket.medios', 'type': 'aws_s3_bucket',
                 'change': {'actions': list(acciones_medios)},
@@ -471,7 +541,7 @@ class VersionDesdeRunbookTests(unittest.TestCase):
             ('terraform', 'state'): 'module.computo.aws_lambda_function.backend\n',
         })
         herramental, self.inicializados, self.variables, _ = herramental_de_mentira(self.corredor)
-        contexto = ({}, SimpleNamespace(modo='local'), Path('terraform.exe'),
+        contexto = ({}, DESTINO, Path('terraform.exe'),
                     SimpleNamespace(ruta=Path('anterior.zip'), sha256='b' * 64), object(), 'runtime-id')
         def confirmar(sha, *, operacion):
             self.eventos.append(('confirmar', operacion))
@@ -499,8 +569,8 @@ class VersionDesdeRunbookTests(unittest.TestCase):
 
     def test_rollback_solo_aplica_lambda_con_medios_leidos_e_inyectados(self):
         self.assertEqual(self.ejecutar('rollback'), 0)
-        self.assertEqual(self.inicializados, ['medios', 'datos', 'aplicacion'])
-        self.assertEqual(self.variables[-1], f'aplicacion:{BUCKET}')
+        self.assertEqual(self.inicializados, ['medios', 'datos', 'aplicacion', 'api'])
+        self.assertEqual(self.variables[-2:], [f'aplicacion:{BUCKET}', 'api:blog-lab-backend'])
         self.assertEqual(self.corredor.roots('apply'), ['terraform'])
         self.assertIn(('acciones', ('update',)), self.eventos)
         self.assertIn(('lambda', 'update obligatorio'), self.eventos)
@@ -513,14 +583,14 @@ class VersionDesdeRunbookTests(unittest.TestCase):
     def test_recuperar_sin_medios_los_crea_antes_de_aplicacion(self):
         self.assertEqual(self.ejecutar('recuperar', ('create',)), 0)
         self.assertEqual(self.corredor.roots('apply'), ['terraform-medios', 'terraform'])
-        self.assertEqual(self.inicializados, ['medios', 'datos', 'aplicacion'])
+        self.assertEqual(self.inicializados, ['medios', 'datos', 'aplicacion', 'api'])
         self.assertEqual([v for k, v in self.eventos if k == 'confirmar'], ['aplicar medios', 'recuperar'])
         self.assertIn(('acciones', ('create', 'update')), self.eventos)
 
     def test_recuperar_con_medios_sanos_solo_aplica_aplicacion(self):
         self.assertEqual(self.ejecutar('recuperar'), 0)
         self.assertEqual(self.corredor.roots('apply'), ['terraform'])
-        self.assertEqual(self.variables[-1], f'aplicacion:{BUCKET}')
+        self.assertEqual(self.variables[-2:], [f'aplicacion:{BUCKET}', 'api:blog-lab-backend'])
 
 
 class PlanDeRollbackTests(unittest.TestCase):
@@ -550,7 +620,7 @@ class PlanDeRollbackTests(unittest.TestCase):
 
 
 class DestruirDesdeRunbookTests(unittest.TestCase):
-    def ejecutar(self, rechazar=None, outputs=None):
+    def ejecutar(self, rechazar=None, outputs=None, api_ausente=False):
         self.eventos = []
         destino = SimpleNamespace(modo='local')
         contexto = ({}, destino, Path('terraform.exe'), SimpleNamespace(ruta=Path('actual.zip')), None, None)
@@ -563,6 +633,11 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
         def vaciar(*args, **kwargs):
             self.eventos.append(('vaciar', kwargs['bucket']))
             return 1
+        def estado(*args, **kwargs):
+            root = args[2]
+            if root == lanzador.ROOT_DE_API and not api_ausente and ('terraform-api', 'apply') not in self.eventos:
+                return ESTADO_DE_API.splitlines()
+            return []
         with ExitStack() as stack:
             sustitutos = {
                 'preparar_contexto_de_runbook': lambda *a, **k: contexto,
@@ -572,7 +647,7 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
                 'revisar_plan_guardado': lambda *a, root, **k: self.eventos.append(('revisar', root.nombre)),
                 'sha256_de_archivo': lambda *a: 'a' * 64,
                 'exigir_confirmacion_del_plan': confirmar,
-                'estado_del_root': lambda *a, **k: [],
+                'estado_del_root': estado,
                 'salidas': lambda *a, **k: outputs or {},
                 'inventario_del_destino': lambda *a: {'s3': [BUCKET] if ('terraform-medios', 'apply') not in self.eventos else []},
                 'exigir_ownership_disjunto': lambda *a, **k: None,
@@ -581,6 +656,7 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
                 stack.enter_context(patch.object(lanzador, nombre, valor))
             stack.enter_context(patch.object(lanzador.mod_destino, 'lock_de_escritura', return_value=nullcontext()))
             stack.enter_context(patch.object(lanzador.mod_verificacion, 'vaciar_bucket', vaciar))
+            stack.enter_context(patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]))
             return lanzador.comando_destruir(SimpleNamespace())
 
     def test_destruye_aplicacion_y_datos_antes_de_vaciar_y_planificar_medios(self):
@@ -591,10 +667,22 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
         self.assertLess(self.eventos.index(('vaciar', BUCKET)), self.eventos.index(('terraform-medios', 'plan')))
         self.assertLess(self.eventos.index(('revisar', 'medios')), self.eventos.index(('terraform-medios', 'apply')))
 
-    def test_rechazar_aplicacion_no_vacia_ni_aplica(self):
+    def test_rechazar_aplicacion_preserva_aplicacion_datos_y_medios(self):
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             self.ejecutar(rechazar='aplicacion')
+        self.assertEqual([root for root, op in self.eventos if op == 'apply'], ['terraform-api'])
+        self.assertFalse(any(e[0] == 'vaciar' for e in self.eventos))
+
+    def test_rechazar_api_preserva_todos_los_roots(self):
+        with self.assertRaises(lanzador.ErrorDelLaboratorio):
+            self.ejecutar(rechazar='api')
         self.assertFalse(any(e[0] == 'vaciar' or e[1] == 'apply' for e in self.eventos))
+
+    def test_api_ya_ausente_no_exige_plan_ni_confirmacion_nuevos(self):
+        self.assertEqual(self.ejecutar(api_ausente=True), 0)
+        self.assertNotIn(('terraform-api', 'plan'), self.eventos)
+        self.assertNotIn(('terraform-api', 'apply'), self.eventos)
+        self.assertIn(('terraform', 'apply'), self.eventos)
 
     def test_rechazar_medios_conserva_su_state(self):
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
@@ -701,7 +789,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         corredor = CorredorDeMentira(salidas={("terraform-datos", "output"): salida_de_datos()})
         herramental, inicializados, variables, _ = herramental_de_mentira(corredor)
         contrato = lanzador.contrato_del_root_de_datos(
-            Path("terraform.exe"), object(),
+            Path("terraform.exe"), DESTINO,
             contrato_de_medios={"arn_del_bucket": ARN}, aplicar=True, herramental=herramental,
         )
         self.assertEqual(contrato["identificador_rds"], "blog-lab-postgres")
@@ -714,7 +802,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         corredor = CorredorDeMentira(salidas={("terraform-datos", "output"): salida_de_datos()})
         herramental, _, _, _ = herramental_de_mentira(corredor)
         lanzador.contrato_del_root_de_datos(
-            Path("terraform.exe"), object(),
+            Path("terraform.exe"), DESTINO,
             contrato_de_medios={"arn_del_bucket": ARN}, aplicar=False, herramental=herramental,
         )
         self.assertNotIn("apply", [op for _, op in corredor.invocaciones])
@@ -726,7 +814,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         herramental, _, _, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.contrato_del_root_de_datos(
-                Path("terraform.exe"), object(),
+                Path("terraform.exe"), DESTINO,
                 contrato_de_medios={"arn_del_bucket": ARN}, aplicar=False, herramental=herramental,
             )
 
@@ -742,7 +830,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         herramental, _, _, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio) as capturado:
             lanzador.contrato_del_root_de_datos(
-                Path("terraform.exe"), object(),
+                Path("terraform.exe"), DESTINO,
                 contrato_de_medios={"arn_del_bucket": ARN}, aplicar=True, herramental=herramental,
             )
         self.assertNotIn("apply", [op for _, op in corredor.invocaciones])
@@ -757,7 +845,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         herramental, _, _, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.contrato_del_root_de_datos(
-                Path("terraform.exe"), object(),
+                Path("terraform.exe"), DESTINO,
                 contrato_de_medios={"arn_del_bucket": ARN}, aplicar=False, herramental=herramental,
             )
 
@@ -772,7 +860,7 @@ class ContratoDelRootDeDatosTests(unittest.TestCase):
         herramental, inicializados, _, _ = herramental_de_mentira(corredor)
         with self.assertRaises(lanzador.ErrorDelLaboratorio):
             lanzador.preparar_los_roots_para(
-                "rollback", Path("terraform.exe"), object(), Path("anterior.zip"),
+                "rollback", Path("terraform.exe"), DESTINO, Path("anterior.zip"),
                 herramental=herramental,
             )
         self.assertNotIn("aplicacion", inicializados)
@@ -783,7 +871,7 @@ class VariablesDeCadaRootTests(unittest.TestCase):
 
     def destino(self):
         endpoints = {servicio: "http://127.0.0.1:4566" for servicio in lanzador.mod_destino.SERVICIOS}
-        return SimpleNamespace(endpoints=endpoints, region="us-east-1")
+        return SimpleNamespace(endpoints=endpoints, region="us-east-1", cuenta_esperada="000000000000")
 
     def test_aplicacion_no_recibe_ec2_ni_rds(self):
         import json
@@ -794,9 +882,20 @@ class VariablesDeCadaRootTests(unittest.TestCase):
                 lanzador, "VARIABLES_GENERADAS", ruta
             ):
                 lanzador.escribir_variables_del_destino(
-                    self.destino(), Path("a.zip"), {"nombre_del_bucket": BUCKET, "arn_del_bucket": ARN}
+                    self.destino(), Path("a.zip"), {
+                        "nombre_del_bucket": BUCKET, "arn_del_bucket": ARN, "datos": CONTRATO_DE_DATOS,
+                    }
                 )
-            endpoints = json.loads(ruta.read_text(encoding="utf-8"))["endpoints_aws"]
+                # Una operación humana reutiliza el contrato validado previamente.
+                lanzador.escribir_variables_del_destino(self.destino(), Path("b.zip"))
+            entradas = json.loads(ruta.read_text(encoding="utf-8"))
+            endpoints = entradas["endpoints_aws"]
+        self.assertEqual(entradas["red_de_lambda"], {
+            "ids_de_subredes": CONTRATO_DE_DATOS["ids_de_subredes"], "id_sg_lambda": CONTRATO_DE_DATOS["id_sg_lambda"],
+        })
+        self.assertEqual(entradas["cuenta_esperada"], "000000000000")
+        self.assertEqual(entradas["sql_de_lambda"]["id_endpoint_ssm"], "vpce-00000000000000001")
+        self.assertEqual(entradas["sql_de_lambda"]["base"], "blog_lab")
         self.assertEqual(set(endpoints), set(lanzador.ENDPOINTS_DEL_ROOT_DE_APLICACION))
         self.assertNotIn("ec2", endpoints)
         self.assertNotIn("rds", endpoints)
@@ -846,7 +945,7 @@ class VariablesDeCadaRootTests(unittest.TestCase):
 
         herramental, _, _, _ = herramental_de_mentira(corredor)
         lanzador.contrato_del_root_de_datos(
-            Path("terraform.exe"), object(),
+            Path("terraform.exe"), DESTINO,
             contrato_de_medios={"arn_del_bucket": ARN}, aplicar=True, herramental=herramental,
         )
         (apply,) = aplicados

@@ -96,6 +96,13 @@ class Convergencia(unittest.TestCase):
 
         self.assertEqual(VERSION_DE_TERRAFORM, herramientas.VERSION_DE_TERRAFORM)
 
+    def test_rechaza_un_plan_de_la_cli_1_16_7(self):
+        plan = fixture()
+        plan["terraform_version"] = "1.16.7"
+        with self.assertRaises(ValueError) as error:
+            check(plan, ACCOUNT, MEDIOS, ahora=AHORA, fase="h0313")
+        self.assertEqual(str(error.exception), "VERSION")
+
     def test_caso_b_solo_el_atributo_movil(self):
         r = self.pasa(con_drift_movil(fixture()))
         self.assertEqual(r["gate"], "ACTIONABLE_CONVERGENCE_OK")

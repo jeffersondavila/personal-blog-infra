@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | **Estado** | Registro vivo. Iniciado en `Task/002-Definir-MVP-y-Arquitectura` |
-| **Última actualización** | 2026-10-21 — **`Task/031` aprobada**: **D-20** pasa a **Resuelta**; **D-11** y **D-19** siguen **Abiertas**. Antes: 2026-09-28 — **D-08 Resuelta para el MVP** en `Task/030` (`H-030-D08-MVP`): bucket privado, presigned dinámico para borrador y publicado, **sin URL estable, sin CDN y sin servicio nuevo**; **`B-016-1` permanece abierto** como limitación de producto aceptada. Antes: 2026-09-27, **`Task/029` aprobada** — **D-10**, **D-22**, **D-23** y **D-24** pasan a **Resueltas** y **EX-029-D13** a **Aceptada y Vigente**; **D-12** conserva su presupuesto preliminar y **sigue abierta**; y la enmienda RDS de `Task/028.2` |
+| **Última actualización** | 2026-11-26 — `Task/032` enmienda **D-13** y **D-23**. Antes: 2026-10-21 — **`Task/031` aprobada**: **D-20** pasa a **Resuelta**. **D-11**, **D-12** y **D-19** siguen abiertas. |
 | **Decisiones abiertas** | **5** — D-07, D-11, D-12, D-19 y D-21 *(baja de 6 a 5 el 2026-10-21 al resolverse **D-20** con la aprobación de `Task/031`; de 7 a 6 el 2026-09-28 al resolverse **D-08** para el MVP en `Task/030`; antes había bajado de 11 a 7 el 2026-09-27 con `Task/029`)* |
 | **Cerradas por no aplicabilidad** | **3** — **D-16**, **D-17** y **D-18**, el 2026-09-27, al aceptarse ADR-010: sin VPS pierden objeto. IDs y texto conservados, no reutilizables |
 | **Decisiones resueltas** | **16** — D-05 (2026-07-29), D-14 y D-01 (2026-08-15), D-15, D-02 y D-09 (2026-09-01), D-03 (2026-09-04), D-04 (2026-09-05), **D-06 (2026-09-14)**, **D-13 (2026-09-17)**, **D-10**, **D-22**, **D-23** y **D-24 (2026-09-27, `Task/029`)**, **D-08 (2026-09-28, `Task/030`, alcance MVP)** y **D-20 (2026-10-21, `Task/031`)** |
@@ -62,7 +62,7 @@ ADR.
 | D-10 | Estrategia de backups cloud | `Task/029` | **Resuelta** (2026-09-27) — retención **7 días**, PITR, *snapshot* antes de cada migración, `deletion_protection`, **RPO ≤ 15 min**, **RTO ≤ 4 h** y **vía de salida fuera de la cuenta** |
 | D-11 | Retención exacta de CloudWatch | `Task/031` · alertamiento efectivo y calibración de `memoria`: **`Task/040`** (desde el 2026-10-21) | Abierta — alarmas aplicadas en `Task/031` H-031-8 (2026-10-15); fallo de *backup* con supervisión manual (B3, 2026-10-16); alertamiento efectivo (canales aprobados, alarmas conectadas y recepción probada) y calibración de `memoria` pendientes, **trasladados a `Task/040`** por decisiones del usuario del 2026-10-21 |
 | D-12 | Límites exactos de Lambda | `Task/032` · *desde `Task/028.2`: `Task/029` deriva el presupuesto preliminar de conexiones* | Abierta — presupuesto preliminar **aprobado** el 2026-09-27 con `Task/029`: 112 / 89 / 40 con `pool_size=1`, `overflow=1` y RC=20. `Task/032` cierra **con medición** |
-| D-13 | Presupuesto mensual objetivo | `Task/027` | **Resuelta** (2026-09-17) — techo USD 20/mes global y sublímite USD 5/mes AWS |
+| D-13 | Presupuesto mensual objetivo | `Task/027`, enmendada en `Task/032` | **Resuelta** — techo bruto USD 35/mes. El sublímite AWS y el vencimiento de EX-029-D13 conservan sus condiciones |
 | D-14 | ¿Se usará un emulador AWS local para la estrategia de IaC? | `Task/005.2` | **Resuelta** (2026-08-15) — **Sí, Floci** |
 | D-15 | **Topología lógica de dominios** y política de cookies/CORS | `Task/011` | **Resuelta** (2026-09-01) — **mismo *site***: sitio y panel en el dominio raíz, API en subdominio |
 | D-16 | **Mecanismo de identidad del VPS hacia AWS** para los backups | `Task/029` (decide) · `Task/030` (materializa) | **Cerrada por no aplicabilidad** (2026-09-27) — `Task/028.2`, ADR-010 |
@@ -72,7 +72,7 @@ ADR.
 | D-20 | **Mecanismo de integración `CloudWatch → Grafana Cloud`** | `Task/031` (decide) · `Task/040` (valida) · *desde `Task/028.2`: `Task/031` decide **e implementa*** | **Resuelta** (2026-10-21, con la aprobación de `Task/031`) — rol `PersonalBlogLecturaGrafana` con `sts:ExternalId`, solo métricas, implementado en H-031-9 (2026-10-15); `Task/040` valida datos y alertas |
 | D-21 | **Estrategia de *rendering* del sitio público frente a *crawlers*** | Sin tarea asignada — abierta por `Task/016` | Abierta |
 | D-22 | **Red, topología y capacidad de RDS** | `Task/029` (decide) · `Task/031` (implementa) | **Resuelta** (2026-09-27) — us-east-2 *(confirmación del usuario)*, PostgreSQL **17.11**, **db.t4g.micro**, **gp3 20 GiB**, **Single-AZ**, 2 subnets privadas en 2 AZ, **sin NAT** |
-| D-23 | **TLS, KMS, secretos y autenticación SQL de RDS** | `Task/029` (decide) · `Task/031`/`Task/032` (implementan) | **Resuelta** (2026-09-27) — **`verify-full`**, clave KMS gestionada por AWS, 3 identidades SQL, **SSM `SecureString`**, **IAM DB auth descartada** por memoria |
+| D-23 | **TLS, KMS, secretos y autenticación SQL de RDS** | `Task/029`, `Task/031` y `Task/032` | **Resuelta**, enmendada el 2026-11-26. Lambda lee `blog_app` por SSM privado en dos AZ. Custodia write-only, KMS gestionada por AWS, tres identidades y TLS `verify-full` |
 | D-24 | **Canal privado de administración y migraciones** | `Task/029` (decide) · `Task/031`/`Task/036`/`Task/038` (implementan) | **Resuelta** (2026-09-27) — **Lambda ejecutora dedicada**, serializada, con [runbook](../runbooks/rds-private-administration.md) preparado · **modificación del 2026-10-18, aprobada por el usuario el 2026-10-19:** la serialización la garantiza un bloqueo de aviso de PostgreSQL, sin concurrencia reservada ([§8.2](production-postgresql-rds-decisions.md#82-contrato-del-ejecutor)) |
 
 > *(Nota de `Task/028.2`: este párrafo es historia de `Task/006.2`. D-17 y D-18 quedaron
@@ -745,6 +745,11 @@ por utilidad y precio, no se incluyen implícitamente.
 ## D-12 — Límites exactos de Lambda
 
 **Abierta; Task/029 deriva presupuesto preliminar y Task/032 decide con medición.**
+El despliegue de Task032 materializó la configuración inicial de 512 MiB,
+30 s, concurrencia reservada 20, pool 1 + 1 y caché SSM de 60 s. La primera
+serie acotada observó 193 MiB máximos y 37 aperturas SQL con TLS 1.3.
+La ficha conserva las observaciones pendientes para decidir el límite final.
+[Mediciones](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
 Memoria/timeout/concurrencia reservada, pool por proceso, max_connections y reserva
 de administración/migraciones/sondas. Evaluar directo frente a RDS Proxy, incluyendo
 precio, autenticación, pinning y compatibilidad psycopg. Task/040 prueba carga,
@@ -782,6 +787,13 @@ producción sin cálculo; no exigir medición Lambda real como salida de Task/02
 </details>
 
 ## D-13 — Presupuesto mensual objetivo
+
+**Enmienda aprobada en Task032 el 2026-11-26.** El techo bruto global pasa a
+**USD 35/mes**, condicionado a comprobar el costo completo antes de cada
+primer apply. EX-029-D13 conserva su alcance sobre el sublímite AWS y vence con
+los créditos o el 2027-03-15, lo que ocurra primero. Los registros a continuación
+conservan el límite histórico de USD 20. La enmienda no autoriza cambios del
+plan de cuenta. [Modelo y gate económico](../runbooks/task032-primer-plan-lambda.md#3-presupuesto-d-13).
 
 - **Se resuelve en:** `Task/027-Configurar-Cuentas-y-Presupuestos`
 - **Estado al 2026-09-17:** **Resuelta** mediante
@@ -1411,6 +1423,17 @@ JavaScript.
 > [§2 a §4](production-postgresql-rds-decisions.md#2-inventario-de-tráfico-de-la-lambda-ae-sobre-el-código-vigente).
 
 ## D-23 — TLS, KMS, secretos y autenticación SQL de RDS
+
+**DH-032-2 aprobada en Task032 el 2026-11-26.** Lambda lee en ejecución
+el SecureString existente de `blog_app` por un endpoint SSM privado en
+dos AZ. La custodia write-only y las tres identidades de Task031 permanecen
+vigentes. Terraform recibe referencias. El driver conserva TLS `verify-full`
+con la CA regional. El 1 de diciembre de 2026 los dos roots aplicaron los
+planes guardados y se comprobó el uso real del parámetro por Lambda. KMS
+mantiene el acceso a SSM limitado al ARN del parámetro. El cifrado de la
+configuración sin secretos de Lambda usa su clave administrada, con el
+contexto de esa función y acceso bloqueado desde el código.
+[Contrato y procedimiento](../runbooks/task032-primer-plan-lambda.md#2-contratos-y-orden-de-despliegue).
 
 > **Abierta** por `Task/028.2` el 2026-09-27. Sustituye
 > en su fondo a **D-17**: desaparecen los secretos **de host**, no la obligación de proteger

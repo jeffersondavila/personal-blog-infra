@@ -1,6 +1,7 @@
 output "arn" {
   value       = aws_iam_role.ejecucion.arn
-  description = "ARN del rol de ejecucion, consumido por la funcion Lambda."
+  description = "ARN del rol de ejecucion, disponible cuando se adjunta su política de ENI."
+  depends_on  = [aws_iam_role_policy.permisos]
 }
 
 output "nombre" {

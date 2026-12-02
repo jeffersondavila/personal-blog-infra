@@ -1,0 +1,10 @@
+# PLANTILLA NO OPERATIVA. DH-032-1 autoriza separar el root, no desplegar API.
+# Completar y revisar en Task033; misma topologia y modulo que local.
+region           = "us-east-2"
+cuenta           = "REPLACE_WITH_VERIFIED_ACCOUNT"
+laboratorio      = false
+prefijo          = "blog-prod"
+nombre_del_stage = "CAMBIAR-decision-de-Task-033"
+endpoints_aws    = {}
+# nombre_de_la_funcion, arn_de_invocacion_de_la_funcion y lambda_timeout_s:
+# outputs publicos de terraform/, recibidos por variables; no leer remote_state.
