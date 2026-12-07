@@ -115,6 +115,13 @@ el runtime. S3 usa el gateway existente. La aceptación del ADR sigue siendo
 independiente de las autorizaciones operativas de despliegue.
 [Evidencia de Task032](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
 
+En el cierre técnico del 2026-12-06 el usuario consolidó la configuración
+inicial de D-12. Task040 recibe la observación de inactividad de 14 días
+y las pruebas intensivas de capacidad. Los controles del ZIP, red,
+credenciales y RDS protegen el despliegue de Lambda. La promoción de
+imágenes de Compose sigue sujeta a S-09.
+[Criterios de cierre de Task032](../tasks/TASK-032-deploy-aws-lambda.md#6-criterios-de-aceptación).
+
 ## Referencias
 
 - [Canónico RDS y fuentes AWS verificadas](../architecture/production-postgresql-rds.md).

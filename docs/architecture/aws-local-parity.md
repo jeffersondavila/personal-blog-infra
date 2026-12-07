@@ -1230,3 +1230,11 @@ y el arranque del ZIP con SSM sintético. La resolución privada de DNS, la
 evaluación efectiva de la política del endpoint y de KMS y el TLS con RDS se
 comprueban contra AWS con autorización. La sonda Invoke local conserva su
 presupuesto de transporte de I14. [Runbook](../runbooks/task032-primer-plan-lambda.md).
+
+**Cierre Task032, 2026-12-06.** En AWS se verificaron DNS privado, lectura
+de SSM mediante el endpoint, KMS, arranque real, acceso a S3 y TLS
+`verify-full` hacia RDS. La sonda privada corroboró los permisos SQL por
+omisión, el rechazo DDL y los tres negativos TLS. La validación HTTP por
+API Gateway en laboratorio corresponde a la topología de paridad.
+Su despliegue real corresponde a Task033.
+[Evidencia productiva](../task-reports/TASK-032-report.md#22-validación-final-de-task032).

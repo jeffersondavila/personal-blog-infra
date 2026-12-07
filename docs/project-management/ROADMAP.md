@@ -1,5 +1,14 @@
 # ROADMAP — Blog Personal
 
+**2026-12-06 (America/Guatemala) — Task032 Lista para validación.**
+Lambda privada quedó desplegada y validada con SSM, RDS y S3.
+La seguridad del despliegue Lambda se valida en su gate propio. Los 14
+HIGH de PostgreSQL y Traefik locales quedan asignados a mantenimiento
+posterior de infraestructura local, antes de promover sus nuevas
+imágenes bajo S-09.
+[Validación final](../task-reports/TASK-032-report.md#22-validación-final-de-task032) ·
+[Seguimiento de los hallazgos](../architecture/task032-infra-security-remediation.md#mantenimiento-pendiente-de-postgresql-y-traefik-locales).
+
 **2026-12-01 (America/Guatemala) — Task032 En progreso, Lambda privada desplegada.**
 Red SSM en dos AZ y Lambda con el ZIP definitivo, acceso efectivo a RDS con
 TLS y a S3 privado. API Gateway corresponde a Task033. El informe de Task032
@@ -810,7 +819,7 @@ otro modelo en `Task/039`. El hito añade «diseño RDS preparado», sin provisi
 | --- | --- | --- | --- | --- |
 | `Task/030-Desplegar-Amazon-S3` | Bucket. CORS. Políticas. URLs prefirmadas. Lifecycle. Object storage y medios. Valida `S3Storage` contra S3 real. Resuelve **D-08**. **Excepción D-06:** bootstrap independiente del bucket de estado y protecciones, migración OIDC y custodia/migración del estado del propio bootstrap; extinguir EX-028-C7 antes de aplicar aplicación. *(Enmienda `Task/028.2`: se retiran el **destino de los backups del VPS** y la **materialización de D-16**, que pierden objeto con los backups administrados de RDS. Una política de bucket con `aws:SourceVpce` no debe romper las URLs prefirmadas del navegador.)* | infra | 029 | **Aprobada** (2026-09-29) — [ficha](../tasks/TASK-030-deploy-amazon-s3.md); **H-030-2 COMPLETO** con **EX-028-C7 Extinguida**; **D-08 Resuelta (MVP)**; S3 de medios aplicado y convergente; DEF-030-1/2/3 corregidos |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | **Nombre y alcance fijados por `Task/028.2`, aprobada el 2026-09-27** *(antes `Task/031-Desplegar-SSM-y-CloudWatch`, dependiente de 029)*. **SSM `SecureString`** para los secretos de la Lambda, con permisos IAM mínimos. **CloudWatch mínimo**: logs y métricas nativas, retención corta y explícita (**D-11**), alarmas mínimas. **Integración AWS → Grafana Cloud**: decide **e implementa** **D-20** con modelo IAM de solo lectura, previa verificación de **D-19**. **Solo AWS.** Además: **VPC, subnets, security groups y rutas o *endpoints*** elegidos en **D-22**; **RDS privado** con *parameter group*, KMS y credenciales según **D-23**; **acceso operativo privado** según **D-24**; **restore sintético y PITR** demostrados con integridad y tiempos (**D-10**); runbooks, inventarios y guardas ampliados antes de operar esos recursos; filas de la matriz de paridad. Se aplica con identidad operativa humana, mínima y autorizada; no con el rol de `Task/028` ni con el de CI de `Task/039` | infra | 030 | **Aprobada** (2026-10-21) — [ficha](../tasks/TASK-031-deploy-network-rds-ssm-cloudwatch.md); red privada, RDS privada, SSM, alarmas de D-11, rol de D-20 y ejecutora de D-24 aplicados y convergentes; PITR real con integridad; excepciones 5, 6 y 8 aceptadas; **D-20 Resuelta**, **D-11 y D-19 abiertas** |
-| `Task/032-Desplegar-AWS-Lambda` | FastAPI en Lambda privada por ZIP. Rol IAM mínimo, endpoint SSM de interfaz en dos AZ para `blog_app` (**D-23**), RDS con TLS `verify-full` y S3 por gateway existente. Memoria, tiempo de ejecución, concurrencia y pool medidos según **D-12**. Retención explícita según **D-11**. | infra y backend | 030, 031 | **En progreso** — endpoint y Lambda desplegados, Invoke validado. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Diseño](../architecture/task032-lambda-design.md) |
+| `Task/032-Desplegar-AWS-Lambda` | FastAPI en Lambda privada por ZIP. Rol IAM mínimo, endpoint SSM de interfaz en dos AZ para `blog_app` (**D-23**), RDS con TLS `verify-full` y S3 por gateway existente. Memoria, tiempo de ejecución, concurrencia y pool medidos según **D-12**. Retención explícita según **D-11**. | infra y backend | 030, 031 | **Lista para validación** — H-032-1 a H-032-5 completados. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Diseño](../architecture/task032-lambda-design.md) |
 | `Task/033-Desplegar-API-Gateway` | **HTTP API**. Rutas hacia la Lambda. CORS. Throttling. Dominio del API si corresponde. *(Enmienda `Task/028.2`: logs y métricas del API con la política **D-11** fijada en `Task/031`.)* | infra | 032 | Pendiente |
 | `Task/034-Desplegar-Cloudflare-Pages` | **Cloudflare Pages**: build de React, variables del build y publicación de la SPA. **Owner del despliegue del frontend**; DNS, CDN y WAF son de `Task/035`. | infra, frontend | 033 | Pendiente |
 | `Task/035-Configurar-DNS` | Dominio principal, `www`, `api` y `media` si corresponde. **DNS, CDN y WAF de Cloudflare.** Resuelve **D-07**; la topología lógica ya viene fijada por **D-15** (`Task/011`). | infra | 034 | Pendiente |
@@ -835,6 +844,12 @@ otro modelo en `Task/039`. El hito añade «diseño RDS preparado», sin provisi
 ---
 
 ## ETAPA 12 — Lanzamiento y Operación
+
+**Enmienda de Task032, 2026-12-06.** Task040 incorpora la observación real
+de 14 días de inactividad de Lambda y las pruebas intensivas de capacidad,
+conexiones y recuperación. D-12 fija por separado la configuración
+inicial ya medida en Task032.
+[D-12](../architecture/open-decisions.md#d-12--límites-exactos-de-lambda).
 
 **Objetivo:** validar producción de extremo a extremo y proteger el costo de forma
 permanente.

@@ -1,13 +1,13 @@
 # STATUS — Estado del proyecto Blog Personal
 
-**2026-12-01 (America/Guatemala) — Task032 En progreso. Lambda privada desplegada.**
-H-032-1 fue validada por el usuario. Los planes de red y aplicación
-aprobaron las guardas y se aplicaron con cuatro altas cada uno. El
-endpoint SSM está disponible en dos AZ. Tras corregir la política IAM de
-arranque, Lambda respondió 200 a 38 invocaciones, con conexión privada
-a PostgreSQL y S3. El modelo bruto es de USD 33.21 por mes de 744 h.
-La validación final conserva los controles SQL y las mediciones pendientes
-en el [reporte de ejecución](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
+**2026-12-06 (America/Guatemala) — Task032 Lista para validación.**
+Lambda privada y SSM en dos AZ operativos. TLS, permisos SQL y
+aislamiento comprobados. Se retiró la sonda y se verificó el acceso
+por Invoke. La cota del mes de 744 h es de USD 33.17 brutos, incluida
+la reserva de la prueba. D-12 queda fijada para la operación inicial.
+Task040 recibe la observación prolongada y las pruebas de capacidad.
+S-09 conserva los 14 HIGH locales bajo mantenimiento posterior.
+[Validación final](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
 
 ## Registro de Task032 hasta la iteración 14
 
@@ -891,7 +891,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea actual** | `Task/032-Desplegar-AWS-Lambda` — **En progreso**. Red SSM y aplicación desplegadas, /health y /ready validados mediante Invoke. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Reporte vigente](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032) |
+| **Tarea actual** | `Task/032-Desplegar-AWS-Lambda` — **Lista para validación**. H-032-1 a H-032-5 completados. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Reporte](../task-reports/TASK-032-report.md#22-validación-final-de-task032) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 2/7 aprobadas (≈ 29 %)** tras `Task/031`. ETAPA 09 **Completada 3/3** por Task/029. Avance global **31/41 ≈ 76 %** |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
@@ -3702,7 +3702,7 @@ existentes con controles explícitos:
 | `Task/029-Preparar-PostgreSQL-Produccion-en-RDS` | 09 | infra | **Aprobada** (2026-09-27) |
 | `Task/030-Desplegar-Amazon-S3` | 10 | infra, backend (DEF-030-1) | **Aprobada** (2026-09-29) |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
-| `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | En progreso — H-032-2, lecturas y preplan verificados, permiso de plan de red pendiente |
+| `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | Lista para validación — Lambda privada, SSM, controles productivos y cierre técnico |
 | `Task/033-Desplegar-API-Gateway` | 10 | infra | Pendiente |
 | `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |

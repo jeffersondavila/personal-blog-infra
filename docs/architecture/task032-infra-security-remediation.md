@@ -1,5 +1,33 @@
 # Task032 — Remediación de infraestructura tras la auditoría pública
 
+## Mantenimiento pendiente de PostgreSQL y Traefik locales
+
+Enmienda de alcance aprobada el **2026-12-06 (America/Guatemala)**.
+El gate del despliegue de Lambda evalúa el ZIP, las herramientas y la
+configuración que intervienen en AWS. S-09 sigue siendo obligatorio para
+promover imágenes locales. La ejecución alojada de infraestructura
+conserva su resultado fallido.
+[Evidencia de CI](https://github.com/jeffersondavila/personal-blog-infra/actions/runs/46805267952).
+
+| Componente | Paquetes afectados y severidad | CVE | Corrección disponible según el informe de CI |
+| --- | --- | --- | --- |
+| PostgreSQL local y Traefik local | `libcrypto3` y `libssl3` 3.5.9-r0, cuatro HIGH por imagen | CVE-2026-107494 y CVE-2026-124709 | 3.5.10-r0 y 3.5.9-r2, respectivamente |
+| PostgreSQL local | `libxml2` 2.13.9-r3, seis HIGH | CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142 y CVE-2026-86143 | 2.13.9-r5 para CVE-2026-11979 y 2.13.9-r4 para las otras cinco |
+
+**Seguimiento.** Trabajo posterior del responsable de infraestructura
+local, de prioridad alta antes de promover imágenes. En Compose,
+PostgreSQL atiende a los servicios en la red local y a clientes del
+equipo por loopback. Traefik recibe las peticiones del equipo por
+loopback. Los hallazgos se detectaron en esas imágenes de CI. El despliegue
+usa un ZIP para Lambda y PostgreSQL administrado en RDS. El mantenimiento
+verificará la procedencia del parche, el impacto por imagen y S-09 sobre
+los digests candidatos antes de promoverlos.
+
+Portainer sigue archivado y detenido. S-09 global conserva su registro y
+el vencimiento del 30 de noviembre de 2026 UTC.
+
+## Historia de la evaluación
+
 Propuesta preparada el 2026-11-09 y actualizada el **2026-11-24** hasta I11, America/Guatemala. La evidencia de partida
 son los informes Trivy 0.74.0 de la iteración 4 y el resultado del comparador S-09.
 Se verificó disponibilidad pública y código fuente de los candidatos. Su contenido

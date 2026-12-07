@@ -5,12 +5,12 @@
 | **Identificador / rama** | `Task/032-Desplegar-AWS-Lambda` |
 | **Nombre** | Lambda FastAPI privada, integrada con RDS y S3 |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | En progreso. H-032-1 validada, H-032-2 ejecutada y Lambda privada desplegada. Evidencia de cierre en §21 del reporte |
+| **Estado** | Lista para validación. H-032-1 a H-032-5 completados con la enmienda de alcance del 2026-12-06 |
 | **Repositorios involucrados** | personal-blog-infra y personal-blog-backend; frontend sin cambios |
 | **Dependencias** | Task/024, Task/025, Task/030 y Task/031 aprobadas |
 | **Rama base** | `main` |
 | **SHA base** | Infra `435cef7d51ff8afce0cb6eb427a56a347d073756`; backend `9692796a12bd03ae9e5d4994893317f57f136371` |
-| **Fecha de inicio / actualización** | Inicio 2026-10-26. Actualización 2026-12-01 (America/Guatemala) |
+| **Fecha de inicio / actualización** | Inicio 2026-10-26. Actualización 2026-12-06 (America/Guatemala) |
 
 ## 0. Preparación Git
 
@@ -53,14 +53,13 @@ habilita el arranque de Lambda con una referencia SSM y una URL SQL sin contrase
   cuatro altas en cada root. Se corrigió la política de arranque KMS con un
   plan exacto de una modificación. Readback de red, aplicación privada, ZIP
   y state validado. Convergencia AWS exit 0 en ambos roots.
-- [ ] **H-032-4 — Mediciones funcionales.** Depende de H-032-3 y autorización de invocaciones
-  y ensayos acotados. TLS positivo y negativos, identidad SQL sin DDL, `/health`, `/ready`,
-  S3 bajo prefijo de prueba, observabilidad sin secretos, concurrencia/latencia/costos e
-  inactividad. Sin migraciones ni publicación de API. Salida: evidencia de cada control y
-  propuesta medida de D-12; evidencias no obtenidas quedan explícitamente pendientes.
-- [ ] **H-032-5 — Cierre.** Evidencia, paridad, reporte, documentación y revisión propia.
-  Depende de H-032-4 y de resolver las decisiones; después, validación humana y flujo
-  `approved:`. No se inicia Task033. No exige nuevas operaciones AWS por sí misma.
+- [x] **H-032-4 — Mediciones funcionales.** Pruebas productivas de SQL,
+  TLS, SSM y S3 aprobadas. Sonda retirada, `/health` y `/ready` en
+  HTTP 200, D-12 medida y presupuesto comprobado. Task040 recibe las
+  mediciones prolongadas según la enmienda aprobada.
+- [x] **H-032-5 — Cierre técnico.** Matriz, paridad, decisiones,
+  evidencia de CI, limpieza y deuda de mantenimiento registradas.
+  [Validación final](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
 
 **Autorización vigente.** H-032-1 cubre pruebas y laboratorio seguro. Las
 descargas y consultas públicas oficiales para Trivy y `pip-audit` siguen
@@ -71,9 +70,11 @@ y la preparación del candidato reproducible de MinIO y `mc`. I14 autorizó su
 publicación privada exacta, su identidad de S-09 y el gate offline de Lambda.
 I15 cubre DH-032-2 offline, D-23, USD 35 brutos de D-13 con comprobación económica
 previa a apply, y retiro operativo de Portainer.
-I16 autorizó las lecturas AWS inventariadas. Los planes productivos,
-apply, destroy, refresh, PITR y acceso a valores de secretos requieren
-su propia autorización. La rama requiere autorización propia.
+I16 autorizó las lecturas AWS. I18 autorizó los plans y applies
+condicionados. El 2026-12-06 se autorizó la sonda temporal, las
+mediciones acotadas, su limpieza y la publicación de las ramas
+afectadas para el cierre técnico. La aprobación formal sigue el
+[WORKFLOW](../project-management/WORKFLOW.md).
 
 ## 4. Fuera del alcance
 
@@ -95,14 +96,24 @@ No se reabren Task031 ni Task031.1. No se tocan sus backends generados ni states
 
 ## 6. Criterios de aceptación
 
-1. Una definición por recurso, un state propietario y misma topología local/AWS; sin `-target`.
-2. Ninguna API, URL de función, integración o permiso público en el despliegue de Task032.
-3. `sg-lambda` explícito, subredes privadas; SQL y S3 sin NAT; IAM derivado del uso real.
-4. Contraseña ausente de Git, ZIP, plan, state, salidas y logs; master/migrate fuera del runtime.
-5. CA pública regional fijada, incluida y verificada desde el ZIP; verify-full valida CA y hostname.
-6. D-12 medida, incluyendo conexiones de `/ready`, entornos calientes e inactivos.
-7. Artefacto reproducible, suites y gates aplicables en verde sin modificar S-09.
-8. Métricas y readback reales diferenciados de pruebas locales; decisiones aprobadas por el usuario.
+**Enmienda de cierre aprobada el 2026-12-06.** Task032 exige los gates
+del despliegue de Lambda. La promoción de imágenes locales conserva
+S-09 y sus bloqueos. Los 14 HIGH locales quedan asignados a mantenimiento
+posterior. La observación prolongada y la capacidad intensiva quedan
+en Task040.
+
+| Criterio | Evidencia de aceptación |
+| --- | --- |
+| Una definición y un state propietario por recurso | `terraform-datos` y `terraform` convergen en cero cambios. `terraform-api` conserva la topología probada en Floci y su alcance de Task033. |
+| Lambda privada | Dos subredes, `sg-lambda`, acceso a SSM por interfaz y a S3 por gateway, sin NAT. Lectura real sin Function URL, API ni permiso público. |
+| Custodia e IAM | D-06 comprobada, SecureString en versión 1, permisos acotados al contexto del endpoint y contraseña en memoria. Denegaciones efectivas de SSM y S3 fuera del alcance. |
+| Identidad y permisos SQL | `blog_app` autenticado, cuatro privilegios DML por omisión en el catálogo, `SELECT` sintético y DDL rechazado con `42501`. Ausencia de la tabla de prueba comprobada después del rollback. |
+| TLS y artefacto | `verify-full` con la CA regional fijada. Rechazos de CA y hostname ajenos y de la conexión sin TLS. CI reprodujo byte a byte el ZIP ya desplegado. |
+| D-12 y D-13 | 33 muestras frías y 33 calientes. Configuración inicial aprobada, `max_connections = 79`, costo bajo USD 35 brutos y cuenta Free. |
+| Aplicación y seguridad del despliegue | Invoke y S3 reales, gates Lambda y CI backend aprobados. El resultado de S-09 para imágenes locales conserva los hallazgos y el fallo publicado. |
+| Evidencia, limpieza y regresión | Estados, CA, logs saneados, recursos temporales retirados, 2 000 pruebas de CI y regresiones focalizadas de la sonda. |
+
+[Resultados y evidencia](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
 
 ## 7. TDD / Plan test-first
 
@@ -401,27 +412,19 @@ AWS aún no consultables bajo esta autorización.
 
 ## 17. Pasos de validación para el usuario
 
-La siguiente autorización es generar y revisar el plan de las cuatro
-altas en `terraform-datos`. Cada apply tiene su aprobación por root.
-[Resultado de I16](../task-reports/TASK-032-report.md#20-iteración-16--verificación-aws-de-solo-lectura).
+Revisar la matriz de esta ficha y los resultados de AWS, CI y seguridad
+en el reporte. La aprobación formal se emite según
+[WORKFLOW](../project-management/WORKFLOW.md).
 
 ## 18. Deuda técnica pendiente
 
-La base I9 está publicada y verificada. La reconstrucción de PostgreSQL desde
-GHCR coincide byte a byte con el OCI de I10. La prueba con el principal de CI
-queda para su ejecución alojada tras autorizar la publicación de la rama.
-Traefik 3.7.17 supera el gate individual con sus rutas y hardening verificados.
-MinIO y `mc` están publicados y ligados a la misma aceptación de R-018-3.
-Portainer sigue detenido, dentro de S-09 y con su vencimiento del 30 de noviembre.
-El ensayo focalizado de Invoke comprobó salud y el timeout de ejecución de 30 s.
-[Resultados de I14](../task-reports/TASK-032-report.md#18-iteración-14--promoción-minio-y-gate-lambda).
-
-H-032-1 completó la implementación y validación sintética. H-032-2
-verificó el inventario AWS, el costo modelado y la vigencia del ZIP en
-la ventana de I16. Quedan el plan de red y la comprobación del costo
-total antes de cada apply. El plan de aplicación sigue al readback del
-endpoint. La CI alojada requiere autorización de la rama.
-La inactividad prolongada y la eficacia de TLS e IAM se demuestran en AWS.
+- **Task040.** Observación de 14 días de inactividad, capacidad intensiva
+  y calibración de la alarma de conexiones tras medir 79 como límite de
+  RDS. [D-12](../architecture/open-decisions.md#d-12--límites-exactos-de-lambda).
+- **Infraestructura local.** PostgreSQL y Traefik conservan 10 y 4 HIGH
+  respectivamente. S-09 mantiene el bloqueo de promoción y el
+  historial de Portainer retirado.
+  [Seguimiento de mantenimiento](../architecture/task032-infra-security-remediation.md#mantenimiento-pendiente-de-postgresql-y-traefik-locales).
 
 ## 19. Próxima tarea
 

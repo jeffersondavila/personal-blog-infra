@@ -2401,7 +2401,11 @@ datos se cotejaron la hora de restauración móvil y el reflejo de las
 dos reglas nuevas en sus grupos de seguridad. En aplicación se
 comprobó que el bloque inline reflejado por IAM coincidía con la
 política corregida. Las versiones de S3 de ambos states se conservaron
-durante los planes y se comprobó la liberación del locking.
+durante los planes y se comprobó la liberación del locking. Medios
+conserva su versión S3 de I16. Los metadatos de los tres SecureString
+confirmaron versión 1. Se verificaron los doce archivos locales
+protegidos, Portainer detenido y las cuatro sondas del blog local en
+HTTP 200.
 
 **Corrección de KMS.** Las primeras dos sondas por ruta fallaron antes del
 handler. El diagnóstico confirmó `KMSAccessDeniedException`. Una denegación del rol
@@ -2457,11 +2461,152 @@ de Terraform del root de aplicación. Coherencia S-09 y Gitleaks del
 diff de ambos repositorios aprobaron. Los dos falsos positivos
 históricos del backend permanecen en §3.2.
 
+**GitHub Actions.** Se publicaron solo las ramas Task032 para ejecutar CI.
+El primer runner de backend detectó un error de tipado en la prueba de SSM.
+La corrección quedó en esa prueba, con mypy, Ruff, 12 pruebas focalizadas y
+Gitleaks aprobados. El runner del commit `04f1c88` terminó con 2 000
+pruebas aprobadas, más el paso inicial de 13 pruebas de migraciones.
+Pasaron las auditorías, el arranque aislado y las verificaciones del ZIP.
+Los dos ZIP de CI son idénticos al ZIP desplegado en AWS. El runner
+verificó la lectura del paquete privado MinIO.
+[CI del backend](https://github.com/jeffersondavila/personal-blog-backend/actions/runs/46805627881).
+
+Infra `e85af6b` aprobó el job de contrato Lambda, el acceso privado a
+GHCR y la construcción verificada de PostgreSQL y MinIO. El gate S-09
+del alcance soportado devolvió **exit 1** con la base nueva de Trivy.
+Son **14 HIGH nuevos de imágenes locales**, 10 de PostgreSQL y 4 de
+Traefik. Los diez residuales vigentes de MinIO conservaron su identidad.
+Los hallazgos locales bloquean la promoción de esas imágenes. El gate
+Lambda aprobado conserva su resultado propio.
+[CI de infraestructura](https://github.com/jeffersondavila/personal-blog-infra/actions/runs/46805267952).
+
+| Paquete fijado | CVE nuevas en CI | Correcciones indicadas por Trivy |
+| --- | --- | --- |
+| `libcrypto3` y `libssl3` 3.5.9-r0, PostgreSQL y Traefik | CVE-2026-107494 y CVE-2026-124709 en cada paquete e imagen | 3.5.10-r0 y 3.5.9-r2, respectivamente |
+| `libxml2` 2.13.9-r3, PostgreSQL | CVE-2026-11979, CVE-2026-86138, CVE-2026-86139, CVE-2026-86140, CVE-2026-86142 y CVE-2026-86143 | 2.13.9-r5 para CVE-2026-11979, 2.13.9-r4 para las otras cinco |
+
 **Cierre aún pendiente.** El resultado de permisos DML y rechazo de DDL
 de Task031 queda como evidencia histórica. `/ready` es de solo lectura y
 esta ejecución no usó la entrega de contraseñas de la ejecutora de
 Task031. Quedan la comprobación productiva de DML y DDL, los
 controles TLS negativos del cliente y la ventana de medición de D-12.
 La muestra fría observada está por debajo del mínimo y la inactividad
-de 14 días requiere observación real. La validación en GitHub Actions
-queda registrada al recibir el resultado de los runners.
+de 14 días requiere observación real. Una sonda nueva para SQL tendría
+que usar el lector SSM de la función, datos sintéticos y rollback de la
+transacción, dentro de un alcance aprobado. La aprobación formal,
+integración y Task033 quedan pendientes.
+
+## 22. Validación final de Task032
+
+**2026-12-06, America/Guatemala.** Se conservaron los ocho recursos
+desplegados en §21, los tres states remotos y el SHA-256 del ZIP
+`9236ed80f82c4010188d728bfa0ca3937321c581e692546ba85453994587e810`.
+La validación final usa el endpoint SSM de dos zonas y la Lambda privada
+en `us-east-2`.
+
+### Sonda SQL y controles productivos
+
+La sonda reutilizó el lector SSM, el driver y la CA regional del ZIP
+aprobado. Su función independiente usó las mismas subredes, grupo
+de seguridad y rol de Lambda. Una política temporal aplicó a su ARN
+la misma denegación de llamadas EC2 desde el código. El handler recibió
+una marca sintética y las contraseñas se mantuvieron en memoria.
+
+| Control | Resultado |
+| --- | --- |
+| Identidad y DML | RDS autenticó `blog_app` con TLS 1.3 de 256 bits y `verify-full`. El catálogo de RDS confirmó `SELECT`, `INSERT`, `UPDATE` y `DELETE` por omisión para las tablas de `blog_migrate`, sin capacidad de delegar. Pasó un `SELECT` sintético. Aún hay cero tablas de `blog_migrate` en `public`, por lo que la prueba de permisos se hizo sobre la ACL y la sonda no escribió filas. |
+| DDL | `CREATE TABLE` en `public` y `CREATE TEMP TABLE` devolvieron SQLSTATE `42501`. Se revirtieron ambos savepoints y la transacción. Una segunda conexión confirmó que la tabla de prueba no existe. |
+| Negativos TLS | La CA ajena se rechazó al validar el certificado y el hostname ajeno se rechazó al comprobar su nombre. RDS rechazó la conexión sin cifrado. Los tres intentos usaron un valor sintético. |
+| Mínimo privilegio | Se denegaron las selecciones de versión inexistente de `blogadmin` y `blog_migrate` por SSM, solicitadas sin descifrado. S3 denegó el listado fuera del prefijo autorizado. |
+
+Seis pruebas focalizadas y el arranque Linux aislado de la sonda
+aprobaron. Los dos primeros uploads del ZIP completo fallaron en el
+transporte. Se verificó su limpieza y se usó un ZIP más pequeño,
+conservando byte a byte las dependencias y el código de runtime que
+la sonda necesitaba. Su primer Invoke reveló que el chequeo confundía
+el límite del rol con el límite del servidor. Se comprobó la capacidad
+real en la siguiente prueba y se conservaron los intentos anteriores.
+
+### Arranque y configuración aprobada de D-12
+
+Se obtuvieron 28 arranques en frío nuevos mediante `/health` con HTTP
+200. Dieciocho fueron en `$LATEST` y diez en una copia inmutable del
+mismo ZIP y configuración. Se usaron dos oleadas de hasta 18
+peticiones. La versión numerada temporal se retiró por su cualificador.
+CloudTrail registró solo su publicación y retirada en la función
+productiva. Cambió el identificador de revisión del plano de control.
+La marca de modificación, el ZIP, la configuración operativa y las
+versiones de S3 de los states conservaron su identidad.
+[Versiones de Lambda](https://docs.aws.amazon.com/lambda/latest/dg/configuration-versions.html).
+
+| Muestra | Invocaciones | Duración p50 / p95 / p99 | Inicialización p50 / p95 / p99 | Memoria máxima |
+| --- | ---: | --- | --- | ---: |
+| `/health`, frío, I19 | 28 | 116 / 127 / 133 ms | 3 738 / 3 884 / 3 936 ms | 145 MiB |
+| Frío, I18, conservar por separado | 5 | 2 499 / 2 579 / 2 579 ms | 3 672 / 3 903 / 3 903 ms | 193 MiB en la serie I18 |
+| Caliente, I18 | 33 | 88 / 118 / 2 455 ms | — | 193 MiB en la serie I18 |
+
+El total de arranques fríos verificados es **33**. La configuración
+inicial aprobada queda en 512 MiB, timeout de 30 s, concurrencia
+reservada de 20, pool de 1 + 1, caché SSM de 60 s y retención de logs
+de 14 días. Task040 recibe la observación de 14 días de inactividad y
+las pruebas intensivas de capacidad, conexiones y recuperación.
+
+RDS devolvió **79** en `max_connections`. El rol `blog_app`
+conserva su límite de 89 y queda sujeto al límite global menor.
+Con 40 conexiones de aplicación y 23 reservadas para PostgreSQL,
+migraciones, administración, monitorización y rotación de conexiones,
+quedan **16** de margen teórico. Task040 debe cotejar el margen bajo
+carga y calibrar la alarma de Task031 que usa el umbral de 100
+conexiones, derivado de la estimación anterior de 112.
+[Configuración de alarmas de Task031](TASK-031-report.md).
+
+### Salud después de la retirada y presupuesto
+
+Se verificó la ausencia de las funciones y políticas temporales,
+de sus grupos de logs y de la versión temporal. La red conservó
+el inventario de interfaces, la política productiva conservó su
+huella y los tres states conservaron sus versiones de S3. Los tres
+SecureString siguen en versión 1. Portainer conserva su contenedor
+detenido.
+
+`/health` devolvió 200. La primera lectura de `/ready` devolvió
+503 al agotar el presupuesto de la sonda de almacenamiento. Su
+único reintento devolvió 200 en 269 ms de ejecución. CloudWatch
+registró 31 invocaciones, concurrencia máxima de 18, cero errores
+de plataforma y cero throttles. RDS registró cinco aperturas autenticadas con TLS
+como `blog_app` en la ventana. La serie de conexiones por minuto
+no captó esas sesiones breves. La revisión de 186 líneas de
+Lambda y 47 de RDS no halló indicios de secretos. El expediente
+privado de D-06 conserva el intento fallido y los resultados de
+las comprobaciones.
+
+La cuenta siguió `FREE/ACTIVE`. Se usó el mayor entre el modelo
+AWS de 744 h y el pronóstico mensual de AWS, más la reserva de
+dominio y USD 0.05 para la prueba. La cota comprobada antes y
+después fue **USD 33.17 brutos**, con **USD 1.83** de margen
+respecto de D-13. Los doce archivos protegidos conservaron sus
+huellas. [Tarifas de Lambda](https://aws.amazon.com/lambda/pricing/).
+
+### Seguridad de imágenes locales y CI
+
+El usuario aprobó el cierre independiente de Lambda. Se conservan los
+chequeos de seguridad de Lambda, el CI de backend con 2 000 pruebas y
+la reproducción exacta del ZIP. El CI de infraestructura mantiene el
+fallo de S-09 por 10 HIGH de PostgreSQL local y 4 de Traefik local.
+S-09 sigue bloqueando la promoción de las imágenes afectadas.
+Portainer permanece detenido y archivado y su aceptación conserva la
+fecha de vencimiento. El baseline y los workflows conservaron sus
+identidades.
+[CI del backend](https://github.com/jeffersondavila/personal-blog-backend/actions/runs/46805627881) ·
+[CI de infraestructura](https://github.com/jeffersondavila/personal-blog-infra/actions/runs/46805267952) ·
+[Mantenimiento local pendiente](../architecture/task032-infra-security-remediation.md#mantenimiento-pendiente-de-postgresql-y-traefik-locales).
+
+El 2026-12-06, la API de GitHub informó `protected: false` para
+`main` y ausencia de checks obligatorios en ambos repositorios. La
+publicación de este cierre documental reutiliza las ejecuciones
+anteriores y evita disparar de nuevo los workflows por el cambio
+exclusivamente documental. Los resultados publicados conservan su
+conclusión. Task032 queda **Lista para validación** según su
+[matriz de aceptación](../tasks/TASK-032-deploy-aws-lambda.md#6-criterios-de-aceptación).
+La aprobación humana se rige por [WORKFLOW](../project-management/WORKFLOW.md).
+[Omisión de ejecuciones documentales](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
