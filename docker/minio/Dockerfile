@@ -56,6 +56,7 @@ RUN git init . \
 COPY minio-amqp091-go-1.13.0.patch /tmp/minio-amqp091-go-1.13.0.patch
 COPY minio-deps-grpc-1.83.2.patch /tmp/minio-deps-grpc-1.83.2.patch
 COPY minio-deps-xnet-0.60.0-compress-1.18.7.patch /tmp/minio-deps-xnet-0.60.0-compress-1.18.7.patch
+COPY minio-deps-xnet-0.62.0-jose-4.1.6.patch /tmp/task032-minio-go.patch
 
 RUN set -eux; \
  test "$(sha256sum /tmp/minio-amqp091-go-1.13.0.patch | cut -d' ' -f1)" = "16b199bbdf3565d0a8455dad5cc6762d81e4f58be5210daf4221d8852f7a902c" \
@@ -67,10 +68,14 @@ RUN set -eux; \
  && git apply /tmp/minio-deps-grpc-1.83.2.patch \
  && git apply --check /tmp/minio-deps-xnet-0.60.0-compress-1.18.7.patch \
  && git apply /tmp/minio-deps-xnet-0.60.0-compress-1.18.7.patch \
+ && test "$(sha256sum /tmp/task032-minio-go.patch | cut -d' ' -f1)" = "1f54ac1c4a38b2a49fc401384ba47d1927bb4740c223b7e4a197af92620e2e37" \
+ && git apply --check /tmp/task032-minio-go.patch \
+ && git apply /tmp/task032-minio-go.patch \
  && test "$(git diff --name-only | sort | tr '\n' ' ')" = "go.mod go.sum " \
  && test "$(grep -c 'github.com/rabbitmq/amqp091-go v1.13.0' go.mod)" = "1" \
  && test "$(grep -c 'google.golang.org/grpc v1.83.2' go.mod)" = "1" \
- && test "$(grep -c 'golang.org/x/net v0.60.0' go.mod)" = "1" \
+ && test "$(grep -c 'golang.org/x/net v0.62.0' go.mod)" = "1" \
+ && test "$(grep -c 'github.com/go-jose/go-jose/v4 v4.1.6' go.mod)" = "1" \
  && test "$(grep -c 'github.com/klauspost/compress v1.18.7' go.mod)" = "1" \
  && go mod download \
  && go mod verify \
@@ -80,7 +85,8 @@ RUN set -eux; \
  && test "$(go version -m /out/minio | grep -c 'dep.*github.com/rabbitmq/amqp091-go.*v1.13.0')" = "1" \
  && test "$(go version -m /out/minio | grep -c 'dep.*github.com/rabbitmq/amqp091-go.*v1.10.0')" = "0" \
  && test "$(go version -m /out/minio | grep -c 'dep.*google.golang.org/grpc.*v1.83.2')" = "1" \
- && test "$(go version -m /out/minio | grep -c 'dep.*golang.org/x/net.*v0.60.0')" = "1" \
+ && test "$(go version -m /out/minio | grep -c 'dep.*golang.org/x/net.*v0.62.0')" = "1" \
+ && test "$(go version -m /out/minio | grep -c 'dep.*github.com/go-jose/go-jose/v4.*v4.1.6')" = "1" \
  && test "$(go version -m /out/minio | grep -c 'dep.*github.com/klauspost/compress.*v1.18.7')" = "1" \
  && test "$(go version -m /out/minio | head -1 | grep -c 'go1.27.3')" = "1"
 
@@ -112,6 +118,7 @@ RUN git init . \
 
 COPY mc-deps-grpc-1.83.2.patch /tmp/mc-deps-grpc-1.83.2.patch
 COPY mc-deps-xnet-0.60.0-compress-1.18.7.patch /tmp/mc-deps-xnet-0.60.0-compress-1.18.7.patch
+COPY mc-deps-xnet-0.62.0.patch /tmp/task032-mc-go.patch
 
 RUN set -eux; \
  test "$(sha256sum /tmp/mc-deps-grpc-1.83.2.patch | cut -d' ' -f1)" = "ff61358cc625873fad0ac0fceb0f6b17ec2d7aefad820fb27cc9d6bde1429d6e" \
@@ -120,9 +127,12 @@ RUN set -eux; \
  && git apply /tmp/mc-deps-grpc-1.83.2.patch \
  && git apply --check /tmp/mc-deps-xnet-0.60.0-compress-1.18.7.patch \
  && git apply /tmp/mc-deps-xnet-0.60.0-compress-1.18.7.patch \
+ && test "$(sha256sum /tmp/task032-mc-go.patch | cut -d' ' -f1)" = "44281c1de1220d6708f12f6d38ddae0101208b9ea3704214b01dd7f69aed2494" \
+ && git apply --check /tmp/task032-mc-go.patch \
+ && git apply /tmp/task032-mc-go.patch \
  && test "$(git diff --name-only | sort | tr '\n' ' ')" = "go.mod go.sum " \
  && test "$(grep -c 'google.golang.org/grpc v1.83.2' go.mod)" = "1" \
- && test "$(grep -c 'golang.org/x/net v0.60.0' go.mod)" = "1" \
+ && test "$(grep -c 'golang.org/x/net v0.62.0' go.mod)" = "1" \
  && test "$(grep -c 'github.com/klauspost/compress v1.18.7' go.mod)" = "1" \
  && go mod download \
  && go mod verify \
@@ -130,7 +140,7 @@ RUN set -eux; \
  && LDFLAGS="$(MC_RELEASE=RELEASE go run buildscripts/gen-ldflags.go)" \
  && go build -tags kqueue -trimpath --ldflags "$LDFLAGS" -o /out/mc . \
  && test "$(go version -m /out/mc | grep -c 'dep.*google.golang.org/grpc.*v1.83.2')" = "1" \
- && test "$(go version -m /out/mc | grep -c 'dep.*golang.org/x/net.*v0.60.0')" = "1" \
+ && test "$(go version -m /out/mc | grep -c 'dep.*golang.org/x/net.*v0.62.0')" = "1" \
  && test "$(go version -m /out/mc | grep -c 'dep.*github.com/klauspost/compress.*v1.18.7')" = "1" \
  && test "$(go version -m /out/mc | head -1 | grep -c 'go1.27.3')" = "1" \
  && /out/mc --version \

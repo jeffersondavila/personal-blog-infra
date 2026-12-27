@@ -109,6 +109,48 @@
       ],
       "patch": "docker/minio/mc-deps-xnet-0.60.0-compress-1.18.7.patch",
       "patch_sha256": "3e6df144c70ed31a43a97d2304abd9e28721bb3aac904f4cd2f4d85ae4aaaf2a"
+    },
+    {
+      "target": "minio",
+      "reason": "Task/032: CVE-2026-78661 y CVE-2026-116587",
+      "module": "golang.org/x/net",
+      "from": "v0.60.0",
+      "to": "v0.62.0",
+      "companion_bumps": {
+        "golang.org/x/crypto": "v0.58.0",
+        "golang.org/x/sync": "v0.24.0",
+        "golang.org/x/sys": "v0.49.0",
+        "golang.org/x/term": "v0.47.0",
+        "github.com/go-jose/go-jose/v4": "v4.1.6",
+        "golang.org/x/text": "v0.43.0",
+        "golang.org/x/tools": "v0.51.0"
+      },
+      "only_changed_source_files": [
+        "go.mod",
+        "go.sum"
+      ],
+      "patch": "docker/minio/minio-deps-xnet-0.62.0-jose-4.1.6.patch",
+      "patch_sha256": "1f54ac1c4a38b2a49fc401384ba47d1927bb4740c223b7e4a197af92620e2e37"
+    },
+    {
+      "target": "mc",
+      "reason": "Task/032: CVE-2026-78661",
+      "module": "golang.org/x/net",
+      "from": "v0.60.0",
+      "to": "v0.62.0",
+      "companion_bumps": {
+        "golang.org/x/sys": "v0.49.0",
+        "golang.org/x/term": "v0.47.0",
+        "golang.org/x/text": "v0.43.0",
+        "golang.org/x/crypto": "v0.58.0",
+        "golang.org/x/sync": "v0.24.0"
+      },
+      "only_changed_source_files": [
+        "go.mod",
+        "go.sum"
+      ],
+      "patch": "docker/minio/mc-deps-xnet-0.62.0.patch",
+      "patch_sha256": "44281c1de1220d6708f12f6d38ddae0101208b9ea3704214b01dd7f69aed2494"
     }
   ],
   "package_updates": {
@@ -286,7 +328,7 @@
   },
   "recipe": {
     "dockerfile": "docker/minio/Dockerfile",
-    "dockerfile_sha256": "57eb22eca9ed8a4dd39c4f8824ac372663cebd0df9032270e54d473efa330338",
+    "dockerfile_sha256": "8cda89045e617215474b8da0e9d94b83f605e4bdacb09aedc8036990755cc4cf",
     "frontend": "docker/dockerfile:1.19@sha256:b6afd42430b15f2d2a4c5a02b919e98a525b785b1aaff16747d2f623364e39b6",
     "builder_index": "docker.io/library/golang:1.27.3-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5",
     "builder_platform_manifest": "docker.io/library/golang@sha256:fea12ba16096adec0f699ce1c4da2154d320450e56c1f63671f95d2a3551c77b",
@@ -326,52 +368,63 @@
     ]
   },
   "output": {
-    "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-task031-go1.27.3-xnet0.60.0-compress1.18.7-pcre2-10.40-7-mc-RELEASE.2025-08-13T08-35-41Z",
-    "manifest_digest": "sha256:95b28f31e9344dfbd295485b3ee0d67997db524a1bf8c465784ce8f7bdedd344",
-    "config_digest": "sha256:63dabcf087a0ac04988adf8ed331427a73a0c5bac7166405998af8faf2f5b3ce",
+    "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-task032-go1.27.3-xnet0.62.0-jose4.1.6-pcre2-10.40-7-mc-RELEASE.2025-08-13T08-35-41Z",
+    "manifest_digest": "sha256:58120dc5d1859d3596d67156146f502051019dd020098633271ea788d79f289b",
+    "config_digest": "sha256:81e3350b3de7c0480f5a72c01a42e8cd1e2a0dcf66e9962a5127454dc671440b",
     "replacements": [
       {
         "path": "usr/bin/minio",
         "mode": 493,
         "uid": 0,
         "gid": 0,
-        "layer_digest": "sha256:6bad1dc0eefa2b6090b5d5bb15a0d389beed0b4977fbf8666dfe70f99661243e",
-        "diff_id": "sha256:e3796fdf59e58ab3bef873dd0b0ae44debe2b54038fe2fcfd3458a18d702f2e5",
-        "binary_sha256": "cdcbdcbda4db7362f3dfe4f1d581ffc56a57d9e9c885a9270b17ce538fd27720",
-        "binary_size": 110354592
+        "layer_digest": "sha256:a1bac971e0a001fe39f7ae3008936196846a539680058e92401a1987c2ec3c43",
+        "diff_id": "sha256:24bcb4574bd21c3594751beda28f32c0efcf79c5d56913097594227f31e3ab65",
+        "binary_sha256": "319b0f3e22d05ae26fa878f23fc942385d313fdfd75e2dc87d67a0e7f01683e7",
+        "binary_size": 110370976
       },
       {
         "path": "usr/bin/mc",
         "mode": 493,
         "uid": 0,
         "gid": 0,
-        "layer_digest": "sha256:b3600d53395d10cbf2821b05b6ae0a6fc605984ac731f2bc78f1f9730f9c979d",
-        "diff_id": "sha256:8595fb177562b04780886cca6c6eed6e010f3294cb71918bfb4e24c6968bf460",
-        "binary_sha256": "649cdac55c3c61c004d4207ed14a3e7ad078a34daed3aba69767b955be284c99",
-        "binary_size": 31588512
+        "layer_digest": "sha256:546ab1cd1e3727d8912837bb610c0d81c905e724c36591d9d1ccc28f5aaf5b65",
+        "diff_id": "sha256:87772ef3586ff68d81079e0aee8b0081fae455d547c5716ec2f1f34aedf04184",
+        "binary_sha256": "a099fea560f65b24c19afa729922973579fbd41f548d1504413ea761025b8f1c",
+        "binary_size": 31572128
       }
     ]
   },
   "supersedes": {
-    "note": "Identidad de Task/028 (H-028-2), conservada como evidencia. No se mueve, no se sobrescribe y no se borra. El digest es la autoridad. Anida, tal cual, la de Task/027.1.",
-    "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-amqp091-go1.13.0-grpc1.83.2-mc-RELEASE.2025-08-13T08-35-41Z",
-    "manifest_digest": "sha256:247a1cd329f4d27053c8555a7f7ae83c8234839dee98ac7c4c1d6ffcd8f80702",
-    "config_digest": "sha256:9712173f8f150d2926c2a75d1a0a8e04836eca4390d106416e7b4b3b76a5ce64",
-    "builder_index": "docker.io/library/golang:1.27.1-bookworm@sha256:69a7b9788769bec032d238959b61854e9ae87f57be9029ec04e9885fabf99195",
+    "note": "Derivado verificado de Task/031, conservado por referencia y digest.",
+    "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-task031-go1.27.3-xnet0.60.0-compress1.18.7-pcre2-10.40-7-mc-RELEASE.2025-08-13T08-35-41Z",
+    "manifest_digest": "sha256:95b28f31e9344dfbd295485b3ee0d67997db524a1bf8c465784ce8f7bdedd344",
+    "config_digest": "sha256:63dabcf087a0ac04988adf8ed331427a73a0c5bac7166405998af8faf2f5b3ce",
+    "supersedes": {
+      "note": "Identidad de Task/028 (H-028-2), conservada como evidencia. No se mueve, no se sobrescribe y no se borra. El digest es la autoridad. Anida, tal cual, la de Task/027.1.",
+      "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-amqp091-go1.13.0-grpc1.83.2-mc-RELEASE.2025-08-13T08-35-41Z",
+      "manifest_digest": "sha256:247a1cd329f4d27053c8555a7f7ae83c8234839dee98ac7c4c1d6ffcd8f80702",
+      "config_digest": "sha256:9712173f8f150d2926c2a75d1a0a8e04836eca4390d106416e7b4b3b76a5ce64",
+      "builder_index": "docker.io/library/golang:1.27.1-bookworm@sha256:69a7b9788769bec032d238959b61854e9ae87f57be9029ec04e9885fabf99195",
+      "replaced_paths": [
+        "usr/bin/minio",
+        "usr/bin/mc"
+      ],
+      "supersedes": {
+        "note": "Identidad historica de Task/027.1, conservada como evidencia. No se mueve, no se sobrescribe y no se borra. El digest es la autoridad.",
+        "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-amqp091-go1.13.0",
+        "manifest_digest": "sha256:84c67632f7e85d4cd86ea5f7f6fbb6b5b8263ecd20f08153c4cd1a42e3059129",
+        "config_digest": "sha256:25c832aa396d4de7eb2d202529ee8055280633f0ef270687e565bd376d1882a2",
+        "builder_index": "docker.io/library/golang:1.24.6-bookworm@sha256:ab1d1823abb55a9504d2e3e003b75b36dbeb1cbcc4c92593d85a84ee46becc6c",
+        "replaced_paths": [
+          "usr/bin/minio"
+        ]
+      }
+    },
+    "builder_index": "docker.io/library/golang:1.27.3-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5",
     "replaced_paths": [
       "usr/bin/minio",
       "usr/bin/mc"
-    ],
-    "supersedes": {
-      "note": "Identidad historica de Task/027.1, conservada como evidencia. No se mueve, no se sobrescribe y no se borra. El digest es la autoridad.",
-      "reference": "ghcr.io/jeffersondavila/personal-blog-minio:RELEASE.2025-09-07T16-13-09Z-amqp091-go1.13.0",
-      "manifest_digest": "sha256:84c67632f7e85d4cd86ea5f7f6fbb6b5b8263ecd20f08153c4cd1a42e3059129",
-      "config_digest": "sha256:25c832aa396d4de7eb2d202529ee8055280633f0ef270687e565bd376d1882a2",
-      "builder_index": "docker.io/library/golang:1.24.6-bookworm@sha256:ab1d1823abb55a9504d2e3e003b75b36dbeb1cbcc4c92593d85a84ee46becc6c",
-      "replaced_paths": [
-        "usr/bin/minio"
-      ]
-    }
+    ]
   },
   "license": {
     "upstream": "GNU AGPL-3.0",

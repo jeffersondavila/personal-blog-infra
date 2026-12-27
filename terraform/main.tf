@@ -13,7 +13,7 @@
 # Orden de dependencias
 #
 #   registro ───┐
-#               ├─> identidad ─> computo ─> api_http
+#               ├─> identidad ─> computo
 #   parametros ─┘
 #
 #   El rol necesita el ARN del grupo de logs y de los parametros para acotar sus
@@ -39,6 +39,15 @@
 #   El bucket tiene exactamente un propietario, y es `terraform-medios`.
 # ---------------------------------------------------------------------------
 
+data "aws_caller_identity" "destino" {
+  lifecycle {
+    postcondition {
+      condition     = self.account_id == var.cuenta_esperada
+      error_message = "La identidad observada no coincide con el contrato del destino."
+    }
+  }
+}
+
 module "parametros" {
   source = "./modulos/parametros"
 
@@ -59,18 +68,25 @@ module "identidad" {
   nombre_del_rol = "${var.prefijo}-lambda"
 
   # ARN recibido, no administrado: este root no crea ni modifica el bucket.
-  arn_del_bucket        = var.arn_del_bucket_de_medios
-  prefijo_de_medios     = var.prefijo_de_medios
-  prefijo_de_sonda      = var.prefijo_de_sonda
-  arn_del_grupo_de_logs = module.registro.arn
-  arns_de_parametros    = module.parametros.arns
+  arn_del_bucket    = var.arn_del_bucket_de_medios
+  prefijo_de_medios = var.prefijo_de_medios
+  prefijo_de_sonda  = var.prefijo_de_sonda
+  # La identidad del log group es conocida antes de crear el recurso.
+  arn_del_grupo_de_logs = "arn:aws:logs:${var.region}:${data.aws_caller_identity.destino.account_id}:log-group:/aws/lambda/${local.nombre_de_la_funcion}"
+  arn_de_la_funcion     = "arn:aws:lambda:${var.region}:${data.aws_caller_identity.destino.account_id}:function:${local.nombre_de_la_funcion}"
+  credencial_sql = {
+    arn_del_parametro = var.sql_de_lambda.arn_del_parametro
+    id_endpoint_ssm   = var.sql_de_lambda.id_endpoint_ssm
+    arn_de_clave      = var.sql_de_lambda.arn_de_clave
+    servicio_kms      = "ssm.${var.region}.amazonaws.com"
+  }
 }
 
 module "computo" {
   source = "./modulos/computo"
 
   nombre       = local.nombre_de_la_funcion
-  arn_del_rol  = module.identidad.arn
+  arn_del_rol  = "arn:aws:iam::${data.aws_caller_identity.destino.account_id}:role/${var.prefijo}-lambda"
   handler      = var.lambda_handler
   runtime      = var.lambda_runtime
   arquitectura = var.lambda_arquitectura
@@ -78,25 +94,21 @@ module "computo" {
   timeout_s    = var.lambda_timeout_s
 
   lambda_zip_path = var.lambda_zip_path
+  red_de_lambda   = var.red_de_lambda
 
   variables_de_la_aplicacion = var.variables_de_la_aplicacion
   variables_del_sdk          = var.variables_del_sdk
 
   dependencia_del_grupo_de_logs = module.registro.arn
+  concurrencia_reservada        = var.lambda_concurrencia_reservada
+
+  depends_on = [module.identidad]
 }
 
-module "api_http" {
-  source = "./modulos/api_http"
-
-  nombre                          = "${var.prefijo}-api"
-  nombre_de_la_funcion            = module.computo.nombre
-  arn_de_invocacion_de_la_funcion = module.computo.arn_de_invocacion
-  nombre_del_stage                = var.nombre_del_stage
-
-  # La integracion no puede esperar mas que la propia funcion: si lo hiciera, la
-  # API seguiria esperando una respuesta que ya nunca llegara.
-  timeout_ms = var.lambda_timeout_s * 1000
-}
+# DH-032-1: API Gateway y su permiso de invocacion pertenecen exclusivamente a
+# ../terraform-api. Este root despliega Lambda sin entrada HTTP publica.
+# No se migran states existentes automaticamente; el laboratorio los rechaza
+# si todavia contienen API. Misma separacion en local y AWS.
 
 locals {
   nombre_de_la_funcion = "${var.prefijo}-backend"

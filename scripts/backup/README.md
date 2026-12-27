@@ -28,15 +28,18 @@ Get-Help .\New-LocalBackup.ps1 -Full
 
 ## Uso habitual
 
+Durante la pausa de Portainer, usa el conjunto de PostgreSQL y MinIO.
+
 ```powershell
 cd scripts\backup
 
-.\New-LocalBackup.ps1              # 1. crear el backup
+.\New-LocalBackup.ps1 -SkipPortainer # 1. crear el backup durante la pausa
 .\Test-LocalBackup.ps1             # 2. verificar su integridad
 .\Restore-LocalBackupTest.ps1      # 3. probar que se puede restaurar
 ```
 
 El tercer paso crea un entorno temporal, lo verifica y lo elimina automáticamente.
+Restaura Portainer en ese entorno solo si el conjunto incluye su copia.
 
 ---
 
@@ -73,9 +76,10 @@ Estos scripts **nunca** tocan el entorno principal salvo para leerlo. En concret
   aborta la operación completa si alguna falla.
 - Tras cada operación comprueban que los tres volúmenes principales siguen existiendo.
 
-La única excepción es **Portainer**, que se detiene durante el respaldo de su volumen y se
-vuelve a arrancar inmediatamente después, incluso si la copia falla. PostgreSQL y MinIO no
-se detienen nunca.
+En un respaldo que incluya **Portainer**, el script usa su estado inicial. Si
+estaba en ejecución lo detiene para copiar el volumen y lo reanuda en `finally`.
+Si estaba detenido, permanece así durante y después de la copia. PostgreSQL y
+MinIO permanecen en ejecución.
 
 ---
 

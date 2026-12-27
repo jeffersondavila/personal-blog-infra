@@ -44,10 +44,10 @@ FASES = {
 FASES["h0316"] = FASES["h0315"] | frozenset(H0316)
 
 
-#: CLI operativa de los planes de convergencia (mantenimiento de CI de Task/031, 2026-10-23). Debe coincidir con
+#: CLI operativa de los planes de convergencia (actualizacion offline de Task/032). Debe coincidir con
 #: `VERSION_DE_TERRAFORM` de `scripts/laboratorio/herramientas.py`; una prueba lo exige. Las guardas de fases ya
 #: cerradas que reutilizan esta funcion pasan `version="1.16.2"`: validan evidencia historica, no planes nuevos.
-VERSION_DE_TERRAFORM = "1.16.7"
+VERSION_DE_TERRAFORM = "1.17.1"
 
 
 def check(plan, account, arn_de_medios, ahora=None, fase="h0313", version=VERSION_DE_TERRAFORM):

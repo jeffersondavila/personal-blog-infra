@@ -1,123 +1,128 @@
-# ---------------------------------------------------------------------------
-# Modulo: identidad — rol de ejecucion de la funcion Lambda
-#
-# Que crea y por que existe
-#   El rol que la funcion asume al ejecutarse, con una politica en linea acotada a
-#   lo que el codigo del backend realmente hace. No hay politica gestionada de
-#   AWS adjunta: las del catalogo son mas amplias de lo necesario.
-#
-# De que depende
-#   Del bucket (para acotar el permiso de objeto a su ARN), del grupo de logs y de
-#   los ARN de los parametros. La funcion depende de este modulo.
-#
-# ADVERTENCIA DE PARIDAD — la mas importante de esta tarea
-#   El emulador NO aplica politicas IAM por omision: acepta cualesquiera
-#   credenciales y deja pasar las peticiones independientemente de lo que diga la
-#   politica adjunta (aws-local-parity.md 6.5, riesgo R-28).
-#
-#   Consecuencia directa: el laboratorio demuestra que este rol SE CREA y que la
-#   politica SE ADJUNTA. NO demuestra que autorice correctamente. Un rol con
-#   permisos insuficientes —o excesivos— funcionaria igual aqui.
-#
-#   La verificacion de minimo privilegio es AWS-only y pertenece a Task/028 y
-#   Task/032. Este modulo se escribe con minimo privilegio de todas formas,
-#   porque es lo que se desplegara en AWS real; pero no se afirma que este
-#   probado.
-# ---------------------------------------------------------------------------
+# La confianza y la política se calculan sin llamadas al plano de control.
+# Floci prueba la forma del contrato. La evaluación efectiva de IAM queda en AWS.
+locals {
+  acciones_eni = [
+    "ec2:AssignPrivateIpAddresses",
+    "ec2:CreateNetworkInterface",
+    "ec2:DeleteNetworkInterface",
+    "ec2:DescribeNetworkInterfaces",
+    "ec2:DescribeSubnets",
+    "ec2:UnassignPrivateIpAddresses",
+  ]
 
-# Politica de confianza: solo el servicio Lambda puede asumir este rol. Sin
-# cuentas externas, sin comodines y sin condiciones que lo ensanchen.
-data "aws_iam_policy_document" "confianza" {
-  statement {
-    sid     = "PermitirQueLambdaAsumaElRol"
-    effect  = "Allow"
-    actions = ["sts:AssumeRole"]
+  confianza = {
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "PermitirQueLambdaAsumaElRol"
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  }
 
-    principals {
-      type        = "Service"
-      identifiers = ["lambda.amazonaws.com"]
-    }
+  permisos = {
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ObjetosDeMedios"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${var.arn_del_bucket}/${var.prefijo_de_medios}*"
+      },
+      {
+        Sid       = "SondaDeDisponibilidad"
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = var.arn_del_bucket
+        Condition = { StringLike = { "s3:prefix" = "${var.prefijo_de_sonda}*" } }
+      },
+      {
+        Sid      = "EscrituraDeLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${var.arn_del_grupo_de_logs}:log-stream:*"
+      },
+      {
+        Sid       = "LeerSoloBlogAppPorVpce"
+        Effect    = "Allow"
+        Action    = "ssm:GetParameter"
+        Resource  = var.credencial_sql.arn_del_parametro
+        Condition = { StringEquals = { "aws:SourceVpce" = var.credencial_sql.id_endpoint_ssm } }
+      },
+      {
+        Sid      = "DescifrarSoloBlogAppViaSSM"
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = var.credencial_sql.arn_de_clave
+        Condition = { StringEquals = {
+          "kms:ViaService"                      = var.credencial_sql.servicio_kms
+          "kms:EncryptionContext:PARAMETER_ARN" = var.credencial_sql.arn_del_parametro
+        } }
+      },
+      {
+        # El servicio Lambda usa su clave administrada para abrir el entorno.
+        # Las tres denegaciones dejan pasar solo esa clave, este ARN y el servicio.
+        Sid         = "DenegarDescifradoConOtraClave"
+        Effect      = "Deny"
+        Action      = "kms:Decrypt"
+        NotResource = var.credencial_sql.arn_de_clave
+        Condition   = { "ForAllValues:StringNotEquals" = { "kms:ResourceAliases" = "alias/aws/lambda" } }
+      },
+      {
+        Sid         = "DenegarDescifradoDelEntornoDeOtraFuncion"
+        Effect      = "Deny"
+        Action      = "kms:Decrypt"
+        NotResource = var.credencial_sql.arn_de_clave
+        Condition   = { ArnNotEquals = { "kms:EncryptionContext:aws:lambda:FunctionArn" = var.arn_de_la_funcion } }
+      },
+      {
+        Sid         = "DenegarDescifradoDelEntornoDesdeElCodigo"
+        Effect      = "Deny"
+        Action      = "kms:Decrypt"
+        NotResource = var.credencial_sql.arn_de_clave
+        Condition   = { Null = { "lambda:SourceFunctionArn" = "false" } }
+      },
+      {
+        Sid       = "DenegarDescifradoFueraDeSSM"
+        Effect    = "Deny"
+        Action    = "kms:Decrypt"
+        Resource  = var.credencial_sql.arn_de_clave
+        Condition = { StringNotEquals = { "kms:ViaService" = var.credencial_sql.servicio_kms } }
+      },
+      {
+        Sid       = "DenegarDescifradoDeOtroParametro"
+        Effect    = "Deny"
+        Action    = "kms:Decrypt"
+        Resource  = var.credencial_sql.arn_de_clave
+        Condition = { StringNotEquals = { "kms:EncryptionContext:PARAMETER_ARN" = var.credencial_sql.arn_del_parametro } }
+      },
+      {
+        # Hyperplane requiere estos permisos para administrar las ENI.
+        Sid      = "InterfacesDeRedDeLambdaEnVpc"
+        Effect   = "Allow"
+        Action   = local.acciones_eni
+        Resource = "*"
+      },
+      {
+        # AWS solo establece esta clave para las llamadas hechas por el runtime.
+        Sid       = "SinApisDeEc2DesdeElCodigo"
+        Effect    = "Deny"
+        Action    = sort(concat(local.acciones_eni, ["ec2:DetachNetworkInterface"]))
+        Resource  = "*"
+        Condition = { ArnEquals = { "lambda:SourceFunctionArn" = var.arn_de_la_funcion } }
+      }
+    ]
   }
 }
 
 resource "aws_iam_role" "ejecucion" {
   name               = var.nombre_del_rol
   description        = "Rol de ejecucion de la funcion del backend del blog."
-  assume_role_policy = data.aws_iam_policy_document.confianza.json
-}
-
-# Permisos, uno a uno, derivados del codigo del backend. Lo que no esta aqui es
-# porque el codigo no lo hace: la funcion no administra IAM, no crea buckets, no
-# administra API Gateway, no lee el estado de Terraform y no se despliega a si
-# misma.
-data "aws_iam_policy_document" "permisos" {
-  # Medios: el backend escribe, lee y borra bajo un unico prefijo
-  # (app/modules/media/domain/claves.py genera `medios/<uuid4>/...`).
-  statement {
-    sid    = "ObjetosDeMedios"
-    effect = "Allow"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject",
-    ]
-    resources = ["${var.arn_del_bucket}/${var.prefijo_de_medios}*"]
-  }
-
-  # La sonda de disponibilidad de /ready hace ListObjectsV2 con un prefijo fijo
-  # (app/shared/storage/s3_compatible.py). El permiso se condiciona a ese
-  # prefijo: sin la condicion habria que permitir enumerar el bucket entero, que
-  # es precisamente la razon por la que el backend eligio ListObjectsV2 y no
-  # HeadBucket.
-  statement {
-    sid       = "SondaDeDisponibilidad"
-    effect    = "Allow"
-    actions   = ["s3:ListBucket"]
-    resources = [var.arn_del_bucket]
-
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["${var.prefijo_de_sonda}*"]
-    }
-  }
-
-  # Logs: la funcion escribe en su propio grupo. No necesita crear grupos —lo
-  # hace Terraform, mas arriba— ni describir los de nadie.
-  statement {
-    sid    = "EscrituraDeLogs"
-    effect = "Allow"
-    actions = [
-      "logs:CreateLogStream",
-      "logs:PutLogEvents",
-    ]
-    resources = ["${var.arn_del_grupo_de_logs}:*"]
-  }
-
-  # SSM: lectura de los parametros CONCRETOS, nombrados uno a uno. Nunca por
-  # comodin sobre una ruta entera.
-  #
-  # Nota importante: la aplicacion NO lee SSM hoy. Este permiso existe porque los
-  # parametros se provisionan y se inspeccionan en el laboratorio, y porque es el
-  # permiso que necesitaria el dia que exista un lector. Esta tarea no inventa
-  # ese lector.
-  dynamic "statement" {
-    for_each = length(var.arns_de_parametros) > 0 ? [1] : []
-
-    content {
-      sid    = "LecturaDeParametros"
-      effect = "Allow"
-      actions = [
-        "ssm:GetParameter",
-        "ssm:GetParameters",
-      ]
-      resources = var.arns_de_parametros
-    }
-  }
+  assume_role_policy = jsonencode(local.confianza)
 }
 
 resource "aws_iam_role_policy" "permisos" {
   name   = "${var.nombre_del_rol}-permisos"
-  role   = aws_iam_role.ejecucion.id
-  policy = data.aws_iam_policy_document.permisos.json
+  role   = aws_iam_role.ejecucion.name
+  policy = jsonencode(local.permisos)
 }

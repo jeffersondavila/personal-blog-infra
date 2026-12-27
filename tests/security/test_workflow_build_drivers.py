@@ -11,13 +11,13 @@ de containerd: dos motivos independientes para funcionar que el runner no
 tiene. Este modulo cierra esa brecha comprobando el **contrato del workflow**,
 no el entorno donde se ejecute.
 
-No impone nada a los `docker build` de Postgres y Traefik: esos construyen con
-el builder por defecto y deben seguir haciendolo, porque sus imagenes tienen
-que quedar en el daemon para que Trivy las escanee despues.
+Traefik conserva el builder por defecto y su imagen en el daemon. PostgreSQL
+usa el mismo artefacto OCI verificado en el flujo local y en CI.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -202,21 +202,34 @@ class ExportadorOciExigeBuilderCompatibleTests(unittest.TestCase):
                     "el builder dedicado debe retirarse al terminar",
                 )
 
-    def test_postgres_y_traefik_siguen_con_el_builder_por_defecto(self):
-        """El contrato NO se extiende a los builds normales.
-
-        Sus imagenes deben quedar en el daemon local para que Trivy las
-        escanee; forzarlas a un builder `docker-container` las sacaria de ahi.
-        """
+    def test_traefik_sigue_con_el_builder_por_defecto(self):
+        """Trivy sigue escaneando Traefik desde el daemon local."""
         comandos = [
             c for c in unir_continuaciones(self.texto)
             if re.search(r"(?<!buildx )docker build ", c)
         ]
-        self.assertEqual(len(comandos), 2, "se esperan los builds de postgres y traefik")
-        for comando in comandos:
-            with self.subTest(comando=comando[:50]):
-                self.assertNotIn("--builder", comando)
-                self.assertNotIn("--output", comando)
+        self.assertEqual(len(comandos), 1)
+        (traefik,) = comandos
+        self.assertIn("./docker/traefik", traefik)
+        self.assertNotIn("--builder", traefik)
+        self.assertNotIn("--output", traefik)
+
+    def test_postgres_comparte_identidad_oci_entre_ci_y_compose(self):
+        manifest = json.loads((ROOT / "docker/postgres/build-manifest.json").read_bytes())
+        digest = manifest["candidate_oci"]["manifest"]
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        postgres = re.search(r"^  postgres:\n((?:    [^\n]*\n|\n)+)", compose, re.MULTILINE)[1]
+        self.assertIn(f'image: "{digest}"', postgres)
+        self.assertIn(f'platform: {manifest["platform"]}', postgres)
+        self.assertIn("pull_policy: never", postgres)
+        self.assertNotIn("    build:", postgres)
+        build = 'scripts/postgres/artifact.py build --output "${RUNNER_TEMP}/task032-postgres"'
+        scan = '--input "${RUNNER_TEMP}/task032-postgres/oci"'
+        attest = 'scripts/postgres/artifact.py attest'
+        self.assertLess(self.texto.index(build), self.texto.index(scan))
+        self.assertLess(self.texto.index(scan), self.texto.index(attest))
+        self.assertNotIn('escanear portainer "$portainer"', self.texto)
+        self.assertIn("--alcance soportado", self.texto)
 
 
 class ControlesNegativosTests(unittest.TestCase):

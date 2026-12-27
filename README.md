@@ -96,13 +96,18 @@ desarrollo y la validación local.
 
 ### Levantar el entorno local
 
-Entregado por `Task/003`, **aprobado** el 2026-07-29:
+Docker Compose y Docker Desktop son las herramientas soportadas. Portainer
+queda retirado de la operación del proyecto. Su perfil conserva el contenedor
+archivado y detenido. Para reanudar el blog, enumera sus servicios existentes.
 
 ```powershell
-Copy-Item .env.example .env     # solo la primera vez
-docker compose up -d
+docker compose start postgres minio backend frontend traefik
 docker compose ps
 ```
+
+Para una instalación nueva, prepara el OCI verificado de PostgreSQL y sigue las
+migraciones y el aprovisionamiento local. [Construcción de PostgreSQL](docker/postgres/README.md) ·
+[Runbook de arranque](docs/runbooks/local-environment.md#4-arranque).
 
 | Servicio | Acceso local |
 | --- | --- |
@@ -110,7 +115,7 @@ docker compose ps
 | PostgreSQL | `127.0.0.1:55432` |
 | MinIO — API S3 | `http://127.0.0.1:9000` |
 | MinIO — consola | `http://127.0.0.1:9001` |
-| Portainer | `https://127.0.0.1:9444` |
+| Portainer | Pausado. Consola habitual en `https://127.0.0.1:9444` cuando se autorice su reactivación |
 
 Desde `Task/007` el entorno integra tambien **frontend**, **backend** y **Traefik v3**:
 
@@ -132,17 +137,18 @@ verificación y diagnóstico: [docs/runbooks/local-environment.md](docs/runbooks
 
 ### Respaldo del entorno local
 
-Entregado por `Task/004`, **aprobado** el 2026-07-31:
+Durante la pausa de Portainer, respalda PostgreSQL y MinIO con el procedimiento
+de `Task/004`.
 
 ```powershell
 cd scripts\backup
-.\New-LocalBackup.ps1              # crear el backup
+.\New-LocalBackup.ps1 -SkipPortainer # crear el backup durante la pausa
 .\Test-LocalBackup.ps1             # verificar su integridad
 .\Restore-LocalBackupTest.ps1      # probar la restauracion en aislamiento
 ```
 
-Respalda PostgreSQL, MinIO y Portainer a archivos **externos a los volúmenes de Docker**,
-con manifiesto y checksums SHA-256 por ejecución. En MinIO cubre el **contenido, los
+El script guarda las copias **fuera de los volúmenes de Docker**, con manifiesto
+y checksums SHA-256 por ejecución. En MinIO cubre el **contenido, los
 metadatos y los tags** de la versión actual de cada objeto; el historial de versiones
 queda fuera del alcance y el script lo detecta en lugar de ignorarlo. Procedimiento
 completo y recuperación paso a paso:

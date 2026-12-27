@@ -6,8 +6,8 @@ Task/031):
 
 | Archivo sustituido | Fuente | Cambios de dependencia |
 | --- | --- | --- |
-| `/usr/bin/minio` | `minio/minio` `RELEASE.2025-09-07T16-13-09Z` | `amqp091-go` `v1.10.0` → `v1.13.0`; `grpc` `v1.72.0` → `v1.83.2`; `x/net` `v0.59.0` → `v0.60.0`; `klauspost/compress` `v1.18.0` → `v1.18.7`; Go 1.27.3 |
-| `/usr/bin/mc` | `minio/mc` `RELEASE.2025-08-13T08-35-41Z` | `grpc` `v1.71.0` → `v1.83.2`; `x/net` `v0.59.0` → `v0.60.0`; `klauspost/compress` `v1.18.0` → `v1.18.7`; Go 1.27.3 |
+| `/usr/bin/minio` | `minio/minio` `RELEASE.2025-09-07T16-13-09Z` | `amqp091-go` `v1.10.0` → `v1.13.0`; `grpc` `v1.72.0` → `v1.83.2`; `x/net` `v0.59.0` → `v0.60.0` → `v0.62.0`; `klauspost/compress` `v1.18.0` → `v1.18.7`; `go-jose/v4` `v4.1.4` → `v4.1.6`; Go 1.27.3 |
+| `/usr/bin/mc` | `minio/mc` `RELEASE.2025-08-13T08-35-41Z` | `grpc` `v1.71.0` → `v1.83.2`; `x/net` `v0.59.0` → `v0.60.0` → `v0.62.0`; `klauspost/compress` `v1.18.0` → `v1.18.7`; Go 1.27.3 |
 | Capa de paquetes | `pcre2` y `pcre2-syntax` de UBI 9 BaseOS, firmados por Red Hat | `10.40-6.el9` → `10.40-7.el9_8`: dos bibliotecas, `rpmdb.sqlite` y sus enlaces `.build-id`, exactamente los 17 miembros declarados |
 
 **Task/031 (contrato v3).** Corrige dentro del derivado las 18 identidades accionables que aparecieron en S-09 —pcre2,
@@ -23,6 +23,12 @@ los dos binarios**, no solo presente (Task/028, H-028-2).
 constructor, cambian los dos binarios y cambia el número de archivos sustituidos. Toda la
 procedencia se renueva en `build-manifest.json`, y la identidad anterior queda conservada
 —no movida ni sobrescrita— en su sección `supersedes`.
+
+### Remediación focalizada de Task032
+
+El candidato conserva las fuentes, Go 1.27.3 y la capa RPM del contrato v3. Dos parches con sumas congeladas corrigen CVE-2026-78661 con `x/net` v0.62.0 en ambos binarios y CVE-2026-116587 con `go-jose/v4` v4.1.6 en MinIO. El manifiesto registra los cambios transitivos requeridos por esos módulos. Las diez identidades previamente aceptadas se conservan.
+
+La identidad de Task031 queda en el historial de `build-manifest.json`. La promoción requiere publicar únicamente los bytes del OCI verificado y comprobar su digest y visibilidad por lectura de vuelta.
 
 ## Qué clase de imagen es
 
@@ -56,11 +62,11 @@ construcción:
 | Tags de release | objetos de tag comprobados con `git rev-parse` en los dos repositorios |
 | Commits | `07c3a429bfed…` (minio) y `7394ce0dd2a8…` (mc), comprobados |
 | Árboles de fuentes | `git archive \| sha256sum` comparado con un valor fijo, uno por fuente |
-| Parches | cinco `sha256` comprobados antes de aplicarlos |
+| Parches | siete `sha256` comprobados antes de aplicarlos |
 | Resolución de dependencias | **ninguna**: los parches congelan `go.mod` y `go.sum`, y el build no ejecuta `go get` ni `go mod tidy` |
 | Módulos Go | `go mod download` seguido de `go mod verify` |
 | Metadatos de versión | los `ldflags` salen del mecanismo real de upstream (`buildscripts/gen-ldflags.go`), no de cadenas inventadas |
-| Resultado | `go version -m` exige `amqp091-go v1.13.0` presente, `v1.10.0` ausente, `grpc v1.83.2`, `x/net v0.60.0`, `klauspost/compress v1.18.7` y `go1.27.3`; `mc --version` debe declarar su release y su commit corto |
+| Resultado | `go version -m` exige `amqp091-go v1.13.0` presente, `v1.10.0` ausente, `grpc v1.83.2`, `x/net v0.62.0`, `go-jose/v4 v4.1.6` en MinIO, `klauspost/compress v1.18.7` y `go1.27.3`; `mc --version` debe declarar su release y su commit corto |
 | Base del runtime | `ghcr.io/jeffersondavila/personal-blog-minio-base` por digest de manifiesto de plataforma (ver H-028-1) |
 | Marcas de tiempo | `SOURCE_DATE_EPOCH` fijo y `rewrite-timestamp` en el exportador OCI |
 
@@ -87,7 +93,7 @@ en un espejo **privado**, que por eso conserva el mismo digest
 
 ## Identidad de publicación
 
-Hay **tres** identidades y conviene no confundirlas. **El digest es la autoridad, no la
+La tabla conserva las identidades anteriores a Task032. **El digest es la autoridad, no la
 etiqueta.**
 
 | | Task/027.1 | Task/028 (D-1) | Task/031 (contrato v3) |
@@ -98,7 +104,7 @@ etiqueta.**
 | Constructor | `golang:1.24.6-bookworm` | `golang:1.27.1-bookworm` | `golang:1.27.3-bookworm` y `ubi9/ubi` |
 | Residual accionable aceptado | 99 | **10** | **10**, el mismo conjunto exacto |
 | Estado en GHCR | **Publicado** el 2026-09-19 | **Publicado** el 2026-09-27 | **Publicado** el 2026-10-26 |
-| Consumido por `.env.example` | ya no | ya no | **sí**; el `.env` local se alinea con él |
+| Consumido por `.env.example` antes de Task032 | no | no | **sí** |
 
 La identidad de Task/027.1 **se conserva tal cual**: no se mueve la etiqueta, no se
 sobrescribe el manifiesto y no se borra el paquete. Su verificación remota quedó registrada

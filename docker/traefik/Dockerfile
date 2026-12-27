@@ -1,6 +1,6 @@
-ARG TRAEFIK_IMAGE=traefik:v3.7.16@sha256:22a759fb803abb5c3a7ba5d5a55a201c5fb0fc8993d5c72c47a89075e64f1953
+ARG TRAEFIK_IMAGE=traefik:v3.7.17@sha256:f4bb143d1135a579b630ed491e17ec50f6f7c9c6a30585ff3d385471d2a86f5a
 FROM ${TRAEFIK_IMAGE}
-# v3.7.16 se compila con Go 1.26.10. Su base (Alpine 3.24.3) ya trae libcrypto3/libssl3 3.5.9-r0; el pin
-# exacto se conserva como suelo para que una base mas antigua no lo pueda bajar.
+# v3.7.17 se compila con Go 1.27.3. Alpine 3.24.4 ya incluye libcrypto3 y libssl3 fijadas.
+# El pin exacto impide que una base diferente cambie los paquetes admitidos.
 RUN apk add --no-cache libcrypto3=3.5.9-r0 libssl3=3.5.9-r0
 USER 65532:65532

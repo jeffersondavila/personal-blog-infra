@@ -41,3 +41,13 @@ variable "puerto_de_la_base" {
   default     = 5432
   description = "Puerto SQL que abren las reglas entre grupos."
 }
+
+variable "region" {
+  type        = string
+  description = "Región del endpoint SSM."
+}
+
+variable "cuenta" {
+  type        = string
+  description = "Cuenta observada y verificada del root propietario."
+}

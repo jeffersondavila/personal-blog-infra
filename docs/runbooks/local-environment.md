@@ -114,7 +114,7 @@ igual que en producción.
 >
 > ```powershell
 > docker compose build frontend
-> docker compose up -d frontend
+> docker compose up -d --no-deps frontend
 > ```
 
 ### Redes
@@ -250,9 +250,12 @@ resultó autorizada. Nunca imprime una credencial.
 
 ### Migraciones
 
+Con el PostgreSQL del entorno en ejecución y saludable, ejecuta el servicio
+de migración por separado. `--no-deps` conserva el contenedor de datos existente.
+
 ```powershell
-docker compose --profile admin run --rm migrations              # alembic upgrade head
-docker compose --profile admin run --rm migrations alembic current
+docker compose --profile admin run --rm --no-deps migrations # alembic upgrade head
+docker compose --profile admin run --rm --no-deps migrations alembic current
 ```
 
 El perfil `admin` mantiene ese servicio fuera de `docker compose up`, `ps` y `down`.
@@ -285,7 +288,7 @@ Por eso hay **dos caminos**, y ninguno necesita conocer el secreto anterior:
 Después, en ambos casos:
 
 ```powershell
-docker compose up -d --wait backend
+docker compose up -d --no-deps --wait backend
 ```
 
 `--reissue-runtime-credentials` **no destruye contenido**: no borra filas, ni objetos, ni
@@ -305,7 +308,7 @@ ficticios.
 | `COMPOSE_PROJECT_NAME` | Prefijo de contenedores, redes y volúmenes. |
 | `TZ` | Zona horaria de los contenedores. El proyecto usa UTC. |
 | `LOCAL_BIND_ADDRESS` | Interfaz de publicación. **Debe permanecer en `127.0.0.1`.** |
-| `POSTGRES_VERSION` | Etiqueta de la imagen de PostgreSQL. |
+| Identidad PostgreSQL | Digest del OCI de [PostgreSQL local](../../docker/postgres/README.md), fijado en Compose. |
 | `POSTGRES_DB` | Nombre de la base de datos. |
 | `POSTGRES_USER` | Usuario de la base de datos. |
 | `POSTGRES_PASSWORD` | Contraseña local. **Cámbiala en tu `.env`.** |
@@ -337,7 +340,39 @@ ficticios.
 
 ## 4. Arranque
 
-Desde la raíz de `personal-blog-infra`:
+### Reanudar contenedores existentes
+
+Task032 retira Portainer como herramienta soportada. Administra el blog con
+`docker compose ps`, `docker compose logs --tail 100 <servicio>` y la vista
+Containers de Docker Desktop. Arranca por servicio para preservar el entorno
+existente y el contenedor archivado de Portainer.
+
+```powershell
+docker compose start postgres minio backend frontend traefik
+docker compose ps
+```
+
+El perfil independiente `portainer` deja la consola fuera de `up`, `start` y
+`restart` por defecto. El perfil `admin` habilita `migrations` y mantiene la
+consola fuera. Durante la pausa, deja `portainer` fuera de `COMPOSE_PROFILES`
+y usa la CLI o Docker Desktop para supervisar el blog. El respaldo habitual usa
+`New-LocalBackup.ps1 -SkipPortainer`. CI activa ambos perfiles para validar la
+configuración de los siete servicios. El gate de CI escanea las imágenes
+soportadas.
+[Perfiles de Docker Compose](https://docs.docker.com/compose/how-tos/profiles/).
+
+El perfil archivado conserva la definición, el contenedor detenido, la imagen
+y el volumen. Mantén el perfil desactivado. Para preservar esos datos, usa
+operaciones por servicio y conserva el volumen fuera de limpiezas generales.
+La comparación global de S-09 sigue incluyendo el pin archivado de Portainer.
+La aceptación venció el 30 de noviembre de 2026 UTC.
+[Alcances de seguridad](../architecture/task032-lambda-design.md#8-gates-y-primera-autorización-de-plan).
+
+### Instalación nueva
+
+Prepara y carga el [OCI fijado de PostgreSQL](../../docker/postgres/README.md).
+La obtención de la base desde GHCR requiere completar su publicación aprobada.
+Después, ejecuta desde la raíz de `personal-blog-infra`.
 
 ```powershell
 # 1. Crear el archivo de configuración local (solo la primera vez)
@@ -346,9 +381,8 @@ Copy-Item .env.example .env
 # 2. Validar la definición antes de levantar nada
 docker compose config --quiet
 
-# 3. Descargar las imagenes de TERCEROS. Son solo estas dos: `postgres` y
-#    `traefik` los construye el proyecto (Dockerfile propio en docker/).
-docker compose pull minio portainer
+# 3. Descargar la imagen configurada de MinIO
+docker compose pull minio
 
 # 4. Construir las imágenes de las aplicaciones
 #    Requiere que personal-blog-backend y personal-blog-frontend esten
@@ -370,8 +404,8 @@ docker compose exec minio sh -c 'mc alias set local http://127.0.0.1:9000 "$MINI
 #    Se ejecuta con el venv del backend, que ya tiene psycopg y boto3.
 ..\personal-blog-backend\.venv\Scripts\python.exe .\scripts\security\runtime_privileges.py --apply
 
-# 9. Levantar el resto del entorno
-docker compose up -d
+# 9. Levantar el resto de servicios del blog
+docker compose up -d backend frontend traefik
 
 # 10. Comprobar el estado
 docker compose ps
@@ -424,14 +458,16 @@ Al terminar, abre **`http://localhost:8081/`**.
 
 ### Reconstruir tras un cambio de código
 
+Con la capa de datos en marcha, recrea solo el servicio modificado.
+
 ```powershell
 # Backend: cambio en personal-blog-backend
 docker compose build backend
-docker compose up -d backend
+docker compose up -d --no-deps backend
 
 # Frontend: cambio en personal-blog-frontend, o cambio de TRAEFIK_HTTP_HOST_PORT
 docker compose build frontend
-docker compose up -d frontend
+docker compose up -d --no-deps frontend
 
 # Traefik: cambio en docker/traefik/traefik.yml (configuracion ESTATICA)
 docker compose restart traefik
@@ -449,11 +485,8 @@ docker compose restart traefik
 # Detener sin eliminar contenedores
 docker compose stop
 
-# Detener y eliminar contenedores y redes — LOS DATOS SE CONSERVAN
-docker compose down
-
-# Reiniciar los servicios en marcha
-docker compose restart
+# Reiniciar los servicios habituales del blog
+docker compose restart postgres minio backend frontend traefik
 ```
 
 > **Reconstruir un contenedor no destruye datos.** `traefik`, `frontend` y `backend` no
@@ -574,9 +607,8 @@ docker compose exec traefik  sh -c "nc -z -w3 postgres 5432"   # error esperado
 docker compose exec postgres psql -U blog_local -d personal_blog -c "CREATE TABLE IF NOT EXISTS prueba (id serial primary key, nota text);"
 docker compose exec postgres psql -U blog_local -d personal_blog -c "INSERT INTO prueba (nota) VALUES ('persistencia');"
 
-# Reiniciar destruyendo los contenedores, sin tocar los volúmenes
-docker compose down
-docker compose up -d
+# Reiniciar solo el contenedor PostgreSQL con su volumen
+docker compose restart postgres
 
 # Leer
 docker compose exec postgres psql -U blog_local -d personal_blog -c "SELECT * FROM prueba;"
@@ -749,7 +781,7 @@ se publica en el DTO de `GET /api/v1/admin/audit-events`: cruzarlo es trabajo de
 | `bind: address already in use` | `Get-NetTCPConnection -State Listen \| Where-Object LocalPort -eq 55432` | Puerto ocupado por otro proceso o proyecto. Cambia el puerto en `.env`. |
 | `postgres` se queda en `health: starting` | `docker compose logs postgres` | Volumen con datos de una versión mayor distinta de PostgreSQL. |
 | `minio` no pasa el healthcheck | `docker compose logs minio` | `MINIO_ROOT_PASSWORD` con menos de 8 caracteres. |
-| Portainer muestra "instance timed out" | `docker compose restart portainer` | Pasaron más de 5 minutos desde el arranque sin crear el administrador. |
+| Portainer muestra "instance timed out" | Tras una reactivación autorizada, reinicia solo `portainer`. | Pasaron más de 5 minutos desde el arranque sin crear el administrador. |
 | `mc` responde `Access Denied` | `mc alias set local ...` | El alias se perdió al recrear el contenedor. No es pérdida de datos. |
 
 ### Comandos de diagnóstico
@@ -785,7 +817,7 @@ Los mismos logs, volúmenes y redes son visibles gráficamente en Portainer
 | El sitio carga pero dice **«Backend sin respuesta»** | El backend no arranca o no conecta con PostgreSQL. | `docker compose logs backend`; comprobar 6.8. |
 | `/health` devuelve 404 por el proxy | Traefik cargó una configuración vieja. | `docker compose restart traefik`. |
 | Un cambio en `traefik.yml` no surte efecto | La configuración **estática** solo se lee al arrancar. | `docker compose restart traefik`, no `up -d`. |
-| El frontend sigue apuntando al puerto anterior | `VITE_API_BASE_URL` se incrusta en tiempo de *build*. | `docker compose build frontend && docker compose up -d frontend`. |
+| El frontend sigue apuntando al puerto anterior | `VITE_API_BASE_URL` se incrusta en tiempo de *build*. | `docker compose build frontend && docker compose up -d --no-deps frontend`. |
 | `docker compose build` falla al no encontrar el contexto | Los repositorios no están como carpetas hermanas. | Ajustar `BACKEND_CONTEXT` / `FRONTEND_CONTEXT` en el `.env`. |
 | El puerto `8081` está ocupado | Otro proyecto lo usa. | Cambiar `TRAEFIK_HTTP_HOST_PORT` **y reconstruir el frontend**. |
 
@@ -800,15 +832,19 @@ Los mismos logs, volúmenes y redes son visibles gráficamente en Portainer
 > *(Corregido en `Task/005.7`: aquí se condicionaba la recuperabilidad a que `Task/004`
 > estuviera aprobada, cosa que ya ocurrió.)*
 
+Reserva esta secuencia para una reconstrucción autorizada. Durante la pausa de
+Portainer, el arranque ordinario se realiza con los contenedores existentes de §4.
+Carga el OCI de PostgreSQL antes de una reconstrucción a partir de cero.
+[Construcción de PostgreSQL](../../docker/postgres/README.md).
+
 ```powershell
 # 1. Destruir el entorno y sus datos
 docker compose down -v
 
-# 2. Descargar SOLO las imagenes de terceros: minio y portainer
-docker compose pull minio portainer
+# 2. Descargar la imagen configurada de MinIO
+docker compose pull minio
 
-# 3. Construir las cuatro que produce el proyecto:
-#    backend, frontend, postgres y traefik
+# 3. Construir backend, frontend y traefik
 docker compose build
 
 # 4. Levantar primero la capa de datos
@@ -824,8 +860,8 @@ docker compose exec minio sh -c 'mc alias set local http://127.0.0.1:9000 "$MINI
 Remove-Item .\secrets\backend-runtime.env -ErrorAction SilentlyContinue
 ..\personal-blog-backend\.venv\Scripts\python.exe .\scripts\security\runtime_privileges.py --apply
 
-# 8. Levantar el resto del entorno
-docker compose up -d
+# 8. Levantar el resto de servicios del blog
+docker compose up -d backend frontend traefik
 
 # 9. Comprobar el estado
 docker compose ps
@@ -1025,7 +1061,7 @@ El puerto sale de `MINIO_API_HOST_PORT`, así que cambiarlo ajusta los dos a la
 vez. **Si cambias cualquiera de las dos variables, recrea el backend:**
 
 ```powershell
-docker compose up -d --build backend
+docker compose up -d --no-deps --build backend
 ```
 
 Nunca con `down -v`: eso destruiría los volúmenes de PostgreSQL y de MinIO.

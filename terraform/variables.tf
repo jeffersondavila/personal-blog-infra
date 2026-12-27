@@ -27,19 +27,18 @@ variable "laboratorio" {
 
 variable "endpoints_aws" {
   type = object({
-    apigatewayv2 = optional(string)
-    cloudwatch   = optional(string)
-    iam          = optional(string)
-    lambda       = optional(string)
-    logs         = optional(string)
-    s3           = optional(string)
-    ssm          = optional(string)
-    sts          = optional(string)
+    cloudwatch = optional(string)
+    iam        = optional(string)
+    lambda     = optional(string)
+    logs       = optional(string)
+    s3         = optional(string)
+    ssm        = optional(string)
+    sts        = optional(string)
   })
   default     = {}
   description = <<-DESC
     Endpoints por servicio. Vacio contra AWS real: el provider resuelve los
-    suyos. En el laboratorio los ocho apuntan al emulador, y el lanzador los
+    suyos. En el laboratorio sus siete servicios apuntan al emulador, y el lanzador los
     valida antes de invocar a Terraform (guarda G-02).
   DESC
 }
@@ -237,16 +236,62 @@ variable "parametros" {
   DESC
 }
 
-# --- API Gateway -----------------------------------------------------------
+variable "red_de_lambda" {
+  type = object({
+    ids_de_subredes = list(string)
+    id_sg_lambda    = string
+  })
+  description = "Dos subredes privadas y sg-lambda del contrato de terraform-datos."
+}
 
-variable "nombre_del_stage" {
+variable "cuenta_esperada" {
   type        = string
-  default     = "$default"
-  description = <<-DESC
-    Stage de la HTTP API. El stage por omision sirve la API sin prefijo de ruta,
-    lo que simplifica la validacion local.
+  description = "Cuenta esperada del contrato aprobado para el destino."
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.cuenta_esperada))
+    error_message = "Declara el ID de cuenta de doce dígitos."
+  }
+}
 
-    SOLO LABORATORIO: la decision de stage y base path de PRODUCCION es de
-    Task/033, y este valor no la anticipa.
-  DESC
+variable "lambda_concurrencia_reservada" {
+  type        = number
+  default     = null
+  description = "Envolvente provisional D-12; el plan real exige aprobación explícita."
+  validation {
+    condition     = var.lambda_concurrencia_reservada == null ? true : var.lambda_concurrencia_reservada >= 1 && floor(var.lambda_concurrencia_reservada) == var.lambda_concurrencia_reservada
+    error_message = "La concurrencia reservada explícita debe ser un entero positivo."
+  }
+}
+
+variable "sql_de_lambda" {
+  type = object({
+    arn_del_parametro = string
+    id_endpoint_ssm   = string
+    arn_de_clave      = string
+    host              = string
+    puerto            = number
+    base              = string
+  })
+  description = "Referencias verificadas de red, RDS y SSM. La clave corresponde a alias/aws/ssm."
+
+  validation {
+    condition = var.laboratorio || (
+      lookup(var.variables_de_la_aplicacion, "BLOG_DATABASE_PARAMETER_ARN", "") == var.sql_de_lambda.arn_del_parametro &&
+      lookup(var.variables_de_la_aplicacion, "BLOG_DATABASE_URL", "") == "postgresql://blog_app@${var.sql_de_lambda.host}:5432/${var.sql_de_lambda.base}" &&
+      length(var.variables_del_sdk) == 0 && length(var.parametros) == 0
+    )
+    error_message = "La configuración de Lambda debe contener las referencias de blog_app y ningún valor SSM."
+  }
+
+  validation {
+    condition = (
+      var.sql_de_lambda.arn_del_parametro == "arn:aws:ssm:${var.region}:${var.cuenta_esperada}:parameter/${var.prefijo}/datos/blog_app" &&
+      can(regex("^arn:aws:kms:${var.region}:${var.cuenta_esperada}:key/[0-9a-f-]{36}$", var.sql_de_lambda.arn_de_clave)) &&
+      can(regex("^vpce-([0-9a-f]{8}|[0-9a-f]{17})$", var.sql_de_lambda.id_endpoint_ssm)) &&
+      var.sql_de_lambda.puerto == 5432 &&
+      can(regex("^[a-z_][a-z0-9_]*$", var.sql_de_lambda.base)) &&
+      (var.laboratorio || can(regex("^[a-z0-9-]+[.][a-z0-9-]+[.]${var.region}[.]rds[.]amazonaws[.]com$", var.sql_de_lambda.host)))
+    )
+    error_message = "El contrato debe identificar RDS privado, blog_app, el endpoint SSM y su clave de la misma región y cuenta."
+  }
 }
