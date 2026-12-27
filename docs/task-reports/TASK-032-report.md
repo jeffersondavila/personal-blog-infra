@@ -1,9 +1,9 @@
 # TASK-032 — Despliegue de Lambda
 
-**2026-12-01 (America/Guatemala). Task032 sigue en progreso.** El usuario
-validó H-032-1 offline y DH-032-2. La sección 20 recoge las lecturas AWS de
-H-032-2 y el estado de la preparación del plan de red. Las secciones 1 a 19
-conservan los resultados históricos.
+**2026-12-27 (America/Guatemala). Task032 Aprobada.** Las secciones 21 y
+22 reúnen el despliegue en AWS, la validación productiva y sus límites.
+Las secciones 1 a 20 conservan las evidencias previas.
+[Aprobación](#23-aprobación-de-task032) ·
 [Ficha y fases](../tasks/TASK-032-deploy-aws-lambda.md) ·
 [Primera revisión en AWS](../runbooks/task032-primer-plan-lambda.md).
 
@@ -2603,10 +2603,28 @@ identidades.
 
 El 2026-12-06, la API de GitHub informó `protected: false` para
 `main` y ausencia de checks obligatorios en ambos repositorios. La
-publicación de este cierre documental reutiliza las ejecuciones
-anteriores y evita disparar de nuevo los workflows por el cambio
-exclusivamente documental. Los resultados publicados conservan su
-conclusión. Task032 queda **Lista para validación** según su
+publicación de ese cierre documental reutilizó las ejecuciones
+anteriores. Task032 quedó **Lista para validación** según su
 [matriz de aceptación](../tasks/TASK-032-deploy-aws-lambda.md#6-criterios-de-aceptación).
 La aprobación humana se rige por [WORKFLOW](../project-management/WORKFLOW.md).
 [Omisión de ejecuciones documentales](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs).
+
+## 23. Aprobación de Task032
+
+El 2026-12-27 (America/Guatemala) el usuario emitió
+`approved: Task/032-Desplegar-AWS-Lambda` conforme al
+[flujo de cierre](../project-management/WORKFLOW.md). Quedan aprobados
+los hitos H-032-1 a H-032-5 y las decisiones que permiten operar Lambda
+en privado, con el root de API Gateway reservado a Task033.
+
+El cierre documental se apoya en las validaciones de las secciones 21
+y 22. La cota de **USD 33.17 brutos** del mes de 744 h quedó dentro del
+techo de **USD 35**. Task040 conserva la verificación después de 14 días
+de inactividad, la prueba intensiva de capacidad y la calibración de
+la alarma de conexiones.
+
+La enmienda del 2026-12-06 mantiene separados el gate Lambda y el S-09
+de imágenes locales. Los **10 HIGH de PostgreSQL** y **4 HIGH de Traefik**
+siguen registrados y bloquean su promoción. Portainer queda en el
+historial de S-09 con su aceptación vencida.
+[Resultados de CI y de seguridad](#seguridad-de-imágenes-locales-y-ci).

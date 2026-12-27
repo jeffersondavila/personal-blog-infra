@@ -5,12 +5,12 @@
 | **Identificador / rama** | `Task/032-Desplegar-AWS-Lambda` |
 | **Nombre** | Lambda FastAPI privada, integrada con RDS y S3 |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | Lista para validación. H-032-1 a H-032-5 completados con la enmienda de alcance del 2026-12-06 |
+| **Estado** | Aprobada el 2026-12-27. H-032-1 a H-032-5 completados con la enmienda de alcance del 2026-12-06 |
 | **Repositorios involucrados** | personal-blog-infra y personal-blog-backend; frontend sin cambios |
 | **Dependencias** | Task/024, Task/025, Task/030 y Task/031 aprobadas |
 | **Rama base** | `main` |
 | **SHA base** | Infra `435cef7d51ff8afce0cb6eb427a56a347d073756`; backend `9692796a12bd03ae9e5d4994893317f57f136371` |
-| **Fecha de inicio / actualización** | Inicio 2026-10-26. Actualización 2026-12-06 (America/Guatemala) |
+| **Fecha de inicio / actualización** | Inicio 2026-10-26. Actualización 2026-12-27 (America/Guatemala) |
 
 ## 0. Preparación Git
 
@@ -221,17 +221,20 @@ percentiles, muestras, ventanas, concurrencia, errores y costos reales sin crede
 | --- | --- | --- |
 | Secreto en environment administrado por Terraform | State/plan contienen contraseña | Gate previo de diseño; no inyectar secretos |
 | Grafo crea API prematuramente | Alcance y exposición | Aprobar separación antes de reestructurar |
-| Sondas y pools retenidos superan presupuesto | Conexiones agotadas | Medir, RC, reservas y límite SQL 89 |
+| Sondas y pools retenidos superan presupuesto | Conexiones agotadas | Acotar concurrencia, pool y reservas según el límite efectivo de 79 conexiones de RDS |
 | Costo real o inelegibilidad de PrivateLink | Presupuesto o despliegue inviables | Verificar elegibilidad y total bruto hasta USD 35 antes de apply |
 | Laboratorio sobrescribe backend/state existentes | Pérdida de custodia | Copia aislada y hashes; nunca borrar estados |
 | Sin tablas de aplicación hasta Task036 | Falsos fallos de pruebas funcionales | `/health`, `/ready` y SQL sin migración |
 
 ## 12. Decisiones técnicas
 
-**DH-032-1 y DH-032-2 aprobadas e implementadas offline.** Lambda y API tienen
-roots separados. D-23 adopta SSM directo y conserva la custodia de Task031.
-D-13 fija USD 35/mes brutos sujetos a comprobación. D-12 sigue abierta
-hasta medir la configuración candidata. [Diseño](../architecture/task032-lambda-design.md).
+**DH-032-1 y DH-032-2 aprobadas y validadas.** Los roots de Lambda y API
+son independientes. D-23 entrega la credencial de `blog_app` directamente
+desde SSM y conserva la custodia de Task031. D-13 fija el techo de USD
+35 brutos mensuales. D-12 se resolvió para la configuración inicial y
+Task040 conserva las mediciones prolongadas. Las lecturas de configuración
+y las sondas productivas aportaron la evidencia de tráfico de DH-032-3.
+[Diseño](../architecture/task032-lambda-design.md).
 
 ## 13. Documentación creada o actualizada
 
@@ -410,11 +413,10 @@ Gitleaks detecta dos falsos positivos preexistentes de redacción (Task017/018, 
 en Task021); no se cambian controles para obtener exit 0. Cuota vigente y demás controles
 AWS aún no consultables bajo esta autorización.
 
-## 17. Pasos de validación para el usuario
+## 17. Referencias de validación
 
-Revisar la matriz de esta ficha y los resultados de AWS, CI y seguridad
-en el reporte. La aprobación formal se emite según
-[WORKFLOW](../project-management/WORKFLOW.md).
+La matriz de esta ficha documenta los criterios aceptados. El reporte
+recoge los [resultados de AWS, CI y seguridad](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
 
 ## 18. Deuda técnica pendiente
 
@@ -432,4 +434,6 @@ Task/033 — API Gateway, solo tras aprobar y cerrar Task032. No iniciada.
 
 ## 20. Aprobación
 
-Pendiente. Solo el usuario puede emitir `approved: Task/032-Desplegar-AWS-Lambda`.
+El 2026-12-27 (America/Guatemala) el usuario emitió
+`approved: Task/032-Desplegar-AWS-Lambda` según [WORKFLOW](../project-management/WORKFLOW.md).
+[Registro de aprobación](../task-reports/TASK-032-report.md#23-aprobación-de-task032).

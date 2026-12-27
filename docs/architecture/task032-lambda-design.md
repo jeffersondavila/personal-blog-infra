@@ -1,10 +1,11 @@
-# Task032 — Diseño de Lambda y decisiones pendientes
+# Task032 — Diseño de Lambda
 
-**Actualizado el 2026-11-26 (America/Guatemala).** DH-032-1 y DH-032-2
-están aprobadas e implementadas offline. D-23 adopta SSM en runtime y
-D-13 fija USD 35/mes brutos. DH-032-3 sigue pendiente. El
-[primer paso autorizable](../runbooks/task032-primer-plan-lambda.md)
-es la lectura acotada de AWS.
+**Aprobado el 2026-12-27 (America/Guatemala).** Lambda opera en un root
+independiente de API Gateway (DH-032-1), lee la credencial en SSM desde
+dos AZ privadas (DH-032-2) y cuenta con evidencia productiva de conexiones
+y permisos (DH-032-3). D-12 fija la configuración inicial y D-13 el techo
+de USD 35 brutos mensuales.
+[Evidencia y aprobación](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
 
 ## 1. Diagnóstico y autoridad
 
@@ -15,7 +16,10 @@ estado y administración privada. Las enmiendas de Task030/031 prevalecen sobre 
 de root único de Task025 y §12.2 original de Task029. D-24 modificada permite ejecutora
 sin RC con exclusión SQL; **eso no elimina la necesidad de acotar la aplicación**.
 
-| Pieza verificada en código | Situación y falta concreta |
+La tabla documenta el diagnóstico previo al primer plan en AWS.
+Los resultados de producción están en el [reporte](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
+
+| Pieza verificada en código | Situación al preparar el despliegue |
 | --- | --- |
 | `terraform/main.tf` | Tras DH-032-1 instancia parametros, registro, identidad y computo; API/stage/permiso son exclusivamente de `terraform-api` |
 | `computo` | ZIP, hash, Python 3.12/x86_64 y VPC explícita. RC configurable, pendiente de aprobar y medir (D-12) |
@@ -33,8 +37,8 @@ sin RC con exclusión SQL; **eso no elimina la necesidad de acotar la aplicació
 | Logging | JSON, redacción y errores controlados existentes; falta inspección del resultado real en CloudWatch de la función desplegada |
 
 **Diferencia de estado respecto de la documentación histórica:** el traspaso registra 39
-recursos de datos y cuota Lambda 1000 al cierre. Son antecedentes; no son readback actual.
-La verificación de la cuenta requiere la primera autorización de lectura.
+recursos de datos y cuota Lambda 1000 al cierre. Las lecturas de Task032
+quedaron documentadas tras la autorización correspondiente.
 Task031 y Task031.1 siguen cerradas.
 
 ## 2. DH-032-1 — Separar cómputo y entrada HTTP
@@ -46,7 +50,7 @@ Task031 y Task031.1 siguen cerradas.
 | Desplegar API con endpoint deshabilitado | Pocos cambios | Adelanta recursos de Task033 y mantiene acoplamiento; no satisface el alcance |
 | `-target`, copia de módulos o dos states dueños de Lambda | Ninguna ventaja que justifique el contrato roto | Prohibidos |
 
-**Recomendación:** primera alternativa. `terraform/` conserva cómputo, rol, logs y
+**Se aprobó separar el root de API.** `terraform/` conserva cómputo, rol, logs y
 configuración no secreta; `terraform-api/` llama al **mismo** módulo `api_http` y posee sus
 cinco recursos, incluido `aws_lambda_permission`. Recibe nombre y ARN de invocación por
 variables. No se extrae otro módulo de Lambda ni se usa `terraform_remote_state`.
@@ -58,9 +62,9 @@ que no existe Lambda/API productiva administrada. No asumirlo por una plantilla.
 llamadas/outputs; agregar topología de cuatro roots al laboratorio (medios → datos → aplicación
 → API; destrucción local inversa); revisar planes e identidad/ownership. Si hay API en un
 state local operativo, conservarlo y preparar migración explícita, sin `state rm` ni recreación
-automática. El ensayo aislado puede empezar vacío sin tocar ese state. En AWS Task032 opera
-solo el root de aplicación; el root API existe como preparación de IaC, sin aplicarlo hasta
-Task033. Sus decisiones de stage/dominio/throttling siguen perteneciendo a Task033.
+automática. El ensayo aislado puede empezar con un state vacío. En AWS Task032
+opera los roots de datos y aplicación. El despliegue del root API y sus
+decisiones de stage, dominio y throttling pertenecen a Task033.
 
 **Estado al 2026-11-04:** autorizado expresamente e implementado offline. El root nuevo
 reutiliza el módulo original sin modificarlo; aplicación publica nombre, invoke ARN y
@@ -76,7 +80,7 @@ ausencia contra el destino y exigir state/outputs vacíos. El ensayo usa estados
 
 ## 3. DH-032-2 — Entrega de `blog_app` preservando ausencia de secretos
 
-**Aprobada el 2026-11-26 e implementada offline.** El endpoint de interfaz
+**Aprobada el 2026-11-26 y validada en AWS.** El endpoint de interfaz
 SSM pertenece al root de datos y usa DNS privado en dos AZ. El endpoint
 admite solo al rol Lambda para el parámetro de `blog_app`. El rol usa el
 ARN exacto a través de `aws:SourceVpce` y limita KMS por clave administrada,
@@ -116,13 +120,16 @@ económica obligatoria antes de apply. [Modelo y operación](../runbooks/task032
   requerido por Settings aún necesita valor del entorno aprobado; no seleccionar dominio
   ni CORS de Task033/035 por inercia.
 
-## 5. D-12 — Protocolo de medición, sin cerrar por estimación
+## 5. D-12 — Protocolo de medición y configuración inicial
 
-Candidatos: Python 3.12/x86_64 (contrato del artefacto), 512 MB, 30 s, RC20 y pool1+1.
-112 max_connections y 89 de aplicación son la derivación de Task029; Task031 registró
-rol blog_app con CONNECTION LIMIT 89. Confirmar valores efectivos en la fase AWS autorizada.
+La configuración inicial aprobada usa Python 3.12/x86_64, 512 MiB, 30 s,
+concurrencia reservada de 20 y pool de 1 + 1. El límite efectivo de RDS
+resultó de 79 conexiones y `blog_app` conserva su límite de rol de 89.
+Task040 recibe la observación de 14 días de inactividad, la capacidad
+intensiva y la calibración de la alarma de conexiones.
+[D-12](open-decisions.md#d-12--límites-exactos-de-lambda).
 
-`RC × (pool_size + overflow) = 40` **no es un límite global demostrado de conexiones**:
+En el protocolo de prueba, `RC × (pool_size + overflow) = 40` acota el pool.
 `/ready` usa NullPool, pueden quedar entornos calientes sin invocación y coexistir versiones.
 Como envolvente de ensayo inicial, contar hasta 20 conexiones de sondas además de las 40,
 reservas administrativas y churn; medir sesiones activas/idle por usuario y proceso con
@@ -158,11 +165,12 @@ solicitudes, antes de créditos/franquicias, logs y red. Son supuestos, no una m
 | **Flow Logs temporales acotados a ENI/subredes**, más probes/readback | Origen/destino/puerto/ACCEPT-REJECT y correlación temporal | No contenido ni prueba TLS; registros pueden faltar. Cargo por logs/ingesta, rol/destino/retención/limpieza propios |
 | CloudTrail data events S3 | Operación y principal/endpoint cuando esté disponible | No cubre SQL ni todo el tráfico; requiere habilitación y costo extra |
 
-**Recomendación:** readback + probes y un ensayo breve de Flow Logs si se requiere evidencia
-observada del flujo. Plan separado, alcance mínimo, duración y presupuesto máximo explícitos
-antes de crear el recurso. Destino de logs propio, sin reutilizar bucket de medios para
-telemetría. No se crea nada en esta iteración. TLS se prueba en el cliente y servidor,
-no se deduce de un ACCEPT en Flow Logs.
+**Evidencia aceptada para Task032.** Las lecturas de configuración y las
+sondas productivas confirmaron el acceso a SSM, RDS y S3. Los controles
+positivos y negativos de TLS se verificaron en el cliente y RDS. Una
+captura de flujos de red requeriría un ensayo con autorización y
+presupuesto propios.
+[Resultados de producción](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
 
 ## 7. Fuentes públicas consultadas
 
@@ -186,11 +194,11 @@ La evidencia de ejecución, sus límites y el inventario de cambios viven en el
 | --- | --- | --- |
 | S-09 global | Auditoría y promoción de imágenes locales. Mantiene a Portainer con su vencimiento y resultado histórico. | Comparación global por defecto, con informes de todos los artefactos y el baseline íntegro. |
 | S-09 del alcance soportado | CI del stack local que continúa en soporte. | `--alcance soportado` conserva los controles de los componentes activos. Portainer se retiró del soporte y su aceptación venció el 30 de noviembre de 2026 UTC. |
-
-Validación productiva inicial del 1 de diciembre de 2026 en el
-[reporte de Task032](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032).
 | Lambda offline contract en CI | Cambios al contrato de Lambda y sus guardas con fixtures. | Job independiente que conserva la cobertura de Infra quality. |
 | Gate Lambda del expediente | Admisión de insumos de Lambda antes del plan, y revisión offline del plan guardado antes de considerar su apply. | ZIP reproducible y CA, dependencias y locks, Terraform y provider fijados, informes de vulnerabilidades ligados a cada artefacto, VPC, IAM, estado y plan. |
+
+La [ejecución productiva](../task-reports/TASK-032-report.md#21-ejecución-productiva-de-task032)
+registra los planes y autorizaciones de cada root.
 
 El verificador se ejecuta desde la raíz con
 `python -B -m scripts.lambda_gate.gate <expediente> --backend <árbol revisado> --sha256-revisado <huella>`.
@@ -214,7 +222,7 @@ El expediente fija la fase. `--fase red` admite solo las cuatro altas de SSM
 con el estado administrado previo intacto. `--fase aplicacion` exige el readback
 del endpoint y admite las cuatro altas de Lambda en estado inicial vacío.
 
-La primera autorización real cubre las lecturas del [runbook de Task032](../runbooks/task032-primer-plan-lambda.md#1-autoridades-y-lecturas-previas).
+La primera autorización real cubrió las lecturas del [runbook de Task032](../runbooks/task032-primer-plan-lambda.md#1-autoridades-y-lecturas-previas).
 Con los contratos cotejados y escaneos vigentes, se revisan por separado el plan
 de red y luego el de aplicación. Cada apply requiere autorización del binario
 exacto y la estimación completa bajo USD 35.
