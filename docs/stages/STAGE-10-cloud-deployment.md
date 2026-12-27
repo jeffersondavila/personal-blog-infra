@@ -3,11 +3,11 @@
 | Campo | Valor |
 | --- | --- |
 | **Número** | 10 |
-| **Estado** | En progreso — **2/7 aprobadas**: `Task/030` el 2026-09-29 y `Task/031` el 2026-10-21 |
+| **Estado** | En progreso — **3/7 aprobadas**. `Task/030` el 2026-09-29, `Task/031` el 2026-10-21 y `Task/032` el 2026-12-27 |
 | **Dependencias** | [ETAPA 09](STAGE-09-cloud-accounts.md) |
 | **Tareas** | 7 |
-| **Aprobadas** | 2 |
-| **Avance** | ≈ 29 % |
+| **Aprobadas** | 3 |
+| **Avance** | ≈ 43 % |
 | **Hito que completa** | Blog en línea y accesible por dominio propio. |
 
 ---
@@ -58,6 +58,10 @@ verificada; por decisión operacional del usuario, el resto de Task/031 se opera
 **2026-10-21 — Task/031 APROBADA** mediante `approved: Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch`,
 con la aceptación expresa de las excepciones 5, 6 y 8. La etapa pasa a **2/7 ≈ 29 %** y el avance global a **31/41 ≈
 76 %**. Siguiente: `Task/032`, **Pendiente y no iniciada**.
+
+**2026-12-27 — Task032 Aprobada.** Lambda privada validada con acceso a SSM
+en dos AZ, a RDS mediante TLS y a S3. Task033 sigue pendiente.
+[Aprobación de Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
 
 ## Objetivo
 

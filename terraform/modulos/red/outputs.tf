@@ -69,3 +69,17 @@ output "configuracion_efectiva" {
     }
   }
 }
+
+output "contrato_endpoint_ssm" {
+  description = "Identidad y límites de red de SSM. No contiene contraseñas."
+  value = {
+    id                = aws_vpc_endpoint.ssm.id
+    sg                = aws_security_group.endpoint_ssm.id
+    servicio          = aws_vpc_endpoint.ssm.service_name
+    dns_privado       = aws_vpc_endpoint.ssm.private_dns_enabled
+    subredes          = aws_vpc_endpoint.ssm.subnet_ids
+    arn_del_parametro = local.arn_app_sql
+    arn_del_rol       = local.arn_app_rol
+    politica          = jsondecode(aws_vpc_endpoint.ssm.policy)
+  }
+}

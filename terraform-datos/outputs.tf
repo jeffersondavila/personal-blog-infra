@@ -104,3 +104,8 @@ output "nombres_de_credenciales_sql" {
   value       = module.credenciales_sql.nombres_de_los_parametros
   description = "Nombres SSM de las dos credenciales SQL, nunca sus valores."
 }
+
+output "endpoint_ssm_de_lambda" {
+  value       = module.red.contrato_endpoint_ssm
+  description = "Contrato de red y acceso al SecureString de la aplicación (Task032)."
+}

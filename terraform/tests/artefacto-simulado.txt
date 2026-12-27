@@ -1,0 +1,1 @@
+Solo un contenido sintetico para filebase64sha256 en planes con provider simulado.

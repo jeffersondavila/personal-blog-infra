@@ -23,7 +23,10 @@
 #   - bucket de estado y su bootstrap -> D-06, tras la aprobacion de Task/025
 # ---------------------------------------------------------------------------
 
-region = "us-east-1"
+region = "us-east-2"
+
+# cuenta_esperada, red_de_lambda y el bucket llegan del contrato verificado.
+# Esta plantilla no contiene IDs de producción, rutas de estado ni credenciales.
 
 # La diferencia esencial: sin flags de emulador y sin endpoints. El provider
 # resuelve los de AWS y la identidad la aporta el rol correspondiente.
@@ -47,19 +50,17 @@ nombre_del_bucket_de_medios = "CAMBIAR-nombre-global-unico"
 # viven en entornos/produccion de terraform-medios. D-08, resuelta para el MVP el
 # 2026-09-28, fija la lista de CORS **vacia** y 30 dias de versiones no actuales.
 
-# Dimensionamiento REAL, medido en AWS. Los valores del laboratorio no sirven:
-# el arranque en frio local no es comparable (D-12).
-lambda_memoria_mb = 512
-lambda_timeout_s  = 30
+# Envolvente inicial propuesta. Confirmar cuota y medir en la fase autorizada D-12.
+lambda_memoria_mb             = 512
+lambda_timeout_s              = 30
+lambda_concurrencia_reservada = 20
 
 # Retencion real. Nunca infinita (D-11).
 dias_de_retencion_de_logs = 14
 
-# En produccion la configuracion no viaja como literal en un tfvars versionado.
-# El mecanismo concreto se decide en la tarea correspondiente; aqui se deja
-# vacio a proposito para que nadie copie un valor por inercia.
+# El expediente verificado aporta sql_de_lambda y el mapa de ambiente.
+# La URL de blog_app carece de contraseña. Solo se entrega el ARN de SSM.
 variables_de_la_aplicacion = {}
 parametros                 = {}
 
-# El stage de produccion es de Task/033. El valor del laboratorio no lo decide.
-nombre_del_stage = "CAMBIAR-decision-de-Task-033"
+# API y stage pertenecen a terraform-api; su despliegue sigue siendo Task/033.

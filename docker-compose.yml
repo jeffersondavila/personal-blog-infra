@@ -50,11 +50,10 @@ services:
   # maquina local a traves del puerto publicado en la interfaz de loopback.
   # -------------------------------------------------------------------------
   postgres:
-    build:
-      context: ./docker/postgres
-      args:
-        POSTGRES_IMAGE: postgres:${POSTGRES_VERSION}
-    image: personal-blog-postgres:local
+    # Se carga con scripts/postgres/artifact.py tras verificar el OCI fijado.
+    image: "sha256:43fa2ffe2104ffc3cbb4e8aef73a14ab5e89bf7b526b31806772a8358ecbe41a"
+    platform: linux/amd64
+    pull_policy: never
     container_name: ${COMPOSE_PROJECT_NAME:-personal-blog-local}-postgres
     restart: unless-stopped
     cap_drop: [ALL]
@@ -163,6 +162,7 @@ services:
   # adicional, fuera del alcance de Task/003.
   # -------------------------------------------------------------------------
   portainer:
+    profiles: [portainer]
     image: portainer/portainer-ce:${PORTAINER_VERSION}
     container_name: ${COMPOSE_PROJECT_NAME:-personal-blog-local}-portainer
     restart: unless-stopped

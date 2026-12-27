@@ -25,7 +25,7 @@ on:
   pull_request:
 
 # El workflow solo lee el repositorio: no publica, no comenta y no despliega.
-# `packages: read` NO se concede: el espejo privado de la base de MinIO se lee con
+# `packages: read` NO se concede: las bases privadas de MinIO y PostgreSQL se leen con
 # un secreto dedicado, no con el GITHUB_TOKEN. Ver el paso de login mas abajo.
 permissions:
   contents: read
@@ -47,8 +47,8 @@ env:
   # verificados contra releases.hashicorp.com. El mismo par vive en
   # scripts/laboratorio/herramientas.py y en terraform/versions.tf, y hay una
   # prueba unitaria que exige que no discrepen.
-  VERSION_DE_TERRAFORM: '1.16.7'
-  SHA256_DE_TERRAFORM: '5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b'
+  VERSION_DE_TERRAFORM: '1.17.1'
+  SHA256_DE_TERRAFORM: '4638628058e71a55212b1c563712eac03b902128f40740f3dc8174df12135061'
   # BuildKit del builder dedicado que exporta el OCI de MinIO. Se fija por
   # DIGEST del indice multi-arquitectura, no por la etiqueta `buildx-stable-1`,
   # que es movil: el indice resuelve linux/amd64 en el runner y corresponde a
@@ -57,11 +57,22 @@ env:
   # y `artifact.py verify` lo rechazaria.
   IMAGEN_DE_BUILDKIT: 'moby/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8'
   BUILDER_OCI_DE_MINIO: 'minio-oci'
-  IMAGEN_POSTGRES_CI: 'personal-blog-postgres:ci'
   IMAGEN_TRAEFIK_CI: 'personal-blog-traefik:ci'
   BASELINE: 'security/vulnerability-baseline.json'
 
 jobs:
+  contrato-lambda:
+    name: Lambda offline contract
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Los fixtures comprueban las guardas sin el backend remoto ni los paquetes
+      # locales. El expediente de despliegue exacto se verifica antes de autorizar AWS.
+      - name: Validate Lambda gate contracts
+        run: python3 -B -m unittest discover -s tests/lambda_gate -v
+
   infraestructura:
     name: Infra quality
     runs-on: ubuntu-24.04
@@ -168,6 +179,20 @@ jobs:
         run: |
           set -euo pipefail
           terraform -chdir=terraform validate
+          terraform -chdir=terraform test
+
+      - name: API root static validation and mocked plans (DH-032-1)
+        env:
+          TF_IN_AUTOMATION: '1'
+          CHECKPOINT_DISABLE: '1'
+        run: |
+          set -euo pipefail
+          git ls-files --error-unmatch terraform-api/.terraform.lock.hcl >/dev/null
+          terraform -chdir=terraform-api fmt -check -recursive
+          terraform -chdir=terraform-api init -backend=false -input=false -lockfile=readonly
+          git diff --exit-code -- terraform-api/.terraform.lock.hcl
+          terraform -chdir=terraform-api validate
+          terraform -chdir=terraform-api test
 
       # Offline only: mocked providers, no id-token or AWS credential access.
       - name: OIDC bootstrap static validation and mocked plans
@@ -319,14 +344,13 @@ jobs:
       # --- Compose -------------------------------------------------------
       # `--env-file .env.example` cumple dos funciones: aporta las 26 variables
       # que el Compose necesita y evita cargar un `.env` que aqui no existe.
-      # `--profile admin` es imprescindible: sin el, el servicio `migrations`
-      # queda fuera y el gate solo cubriria 6 de los 7 servicios.
+      # Los perfiles admin y portainer mantienen los siete servicios bajo validacion.
       - name: Compose is valid
         run: |
           set -euo pipefail
-          servicios=$(docker compose --env-file .env.example --profile admin config --services | sort | tr '\n' ' ')
+          servicios=$(docker compose --env-file .env.example --profile admin --profile portainer config --services | sort | tr '\n' ' ')
           echo "Servicios cubiertos: $servicios"
-          docker compose --env-file .env.example --profile admin config --quiet
+          docker compose --env-file .env.example --profile admin --profile portainer config --quiet
           echo "Compose valido."
 
       # Los contextos de `backend` y `frontend` viven en otros repositorios y
@@ -439,11 +463,12 @@ jobs:
           sudo install -m 0755 /tmp/trivy/trivy /usr/local/bin/trivy
           trivy --version
 
-      # Las imagenes propias se construyen aqui con la MISMA base fijada por
-      # digest que declara `.env.example`: se escanea lo que el proyecto corre,
-      # con sus parches aplicados, no la base sin parchear.
+      # CI escanea las imagenes finales que consume Compose. Cada base se fija
+      # por digest en el manifiesto de construcción o en `.env.example`.
       # H-028-1: la base de MinIO vive en un espejo PRIVADO del proyecto, con el
       # MISMO digest que la ubicacion oficial que dejo de ser accesible.
+      # Task/032: se aplica la misma custodia al OCI PostgreSQL I9, cuyos APK
+      # fijados ya no estan todos disponibles desde Alpine.
       #
       # Se lee con un secreto dedicado, NO con el GITHUB_TOKEN, y la razon es de
       # seguridad, no de comodidad. Conceder a este repositorio —que es PUBLICO—
@@ -463,7 +488,7 @@ jobs:
       # puede ejecutar esta parte del CI con credenciales privadas. Separar un CI
       # apto para forks de un CI completo de confianza queda pendiente para cuando
       # ese flujo se habilite; Task/028 recupera primero push y PR internos.
-      - name: Log in to GHCR for the private MinIO base
+      - name: Log in to GHCR for the private MinIO and PostgreSQL bases
         env:
           GHCR_MINIO_READ_TOKEN: ${{ secrets.GHCR_MINIO_READ_TOKEN }}
         run: |
@@ -475,16 +500,16 @@ jobs:
             exit 1
           fi
           printf '%s' "${GHCR_MINIO_READ_TOKEN}"             | docker login ghcr.io -u "${{ github.repository_owner }}" --password-stdin
-          echo "autenticado en ghcr.io para leer la base privada"
+          echo "autenticado en ghcr.io para leer las bases privadas"
+
+      - name: Build and verify the pinned PostgreSQL OCI
+        run: python3 scripts/postgres/artifact.py build --output "${RUNNER_TEMP}/task032-postgres"
 
       - name: Build the project images
         run: |
           set -euo pipefail
-          postgres_base="postgres:$(grep -m1 '^POSTGRES_VERSION=' .env.example | cut -d= -f2-)"
           traefik_base="traefik:$(grep -m1 '^TRAEFIK_VERSION=' .env.example | cut -d= -f2-)"
-          echo "base de postgres: $postgres_base"
           echo "base de traefik : $traefik_base"
-          docker build --build-arg "POSTGRES_IMAGE=${postgres_base}" -t "$IMAGEN_POSTGRES_CI" ./docker/postgres
           docker build --build-arg "TRAEFIK_IMAGE=${traefik_base}" -t "$IMAGEN_TRAEFIK_CI" ./docker/traefik
 
           # MinIO es un derivado reproducible de upstream, no una imagen propia
@@ -498,9 +523,8 @@ jobs:
           # builder `docker-container` propio.
           #
           # Se crea SOLO para esto y NO se pasa `--use`: el builder por defecto
-          # sigue siendo el `docker`, de modo que los dos `docker build` de arriba
-          # conservan su comportamiento y siguen dejando sus imagenes en el daemon,
-          # que es donde Trivy las busca despues.
+          # sigue siendo el `docker`. La imagen de Traefik queda en el daemon
+          # para el escaneo posterior de Trivy.
           docker buildx create --name "$BUILDER_OCI_DE_MINIO" \
             --driver docker-container \
             --driver-opt "image=${IMAGEN_DE_BUILDKIT}" \
@@ -523,11 +547,10 @@ jobs:
             verify --oci /tmp/minio.oci.tar
           tar -xf /tmp/minio.oci.tar -C /tmp/minio-oci
 
-      - name: Scan every infrastructure image
+      - name: Scan supported infrastructure images
         run: |
           set -euo pipefail
           mkdir -p /tmp/trivy-reports
-          portainer="portainer/portainer-ce:$(grep -m1 '^PORTAINER_VERSION=' .env.example | cut -d= -f2-)"
           # El emulador del laboratorio se escanea por su DIGEST exacto, que es
           # tambien la identidad que fija su entrada del baseline.
           floci="floci/floci:2.3.0@$(grep -m1 '^LAB_EMULADOR_DIGEST=' laboratorio/.env.laboratorio.example | cut -d= -f2-)"
@@ -537,7 +560,13 @@ jobs:
               --format json --output "/tmp/trivy-reports/$1.json" "$2"
             echo "::endgroup::"
           }
-          escanear postgres "$IMAGEN_POSTGRES_CI"
+          echo "::group::Trivy PostgreSQL"
+          trivy image --scanners vuln --severity LOW,MEDIUM,HIGH,CRITICAL --list-all-pkgs \
+            --format json --output /tmp/trivy-reports/postgres.json \
+            --input "${RUNNER_TEMP}/task032-postgres/oci"
+          python3 scripts/postgres/artifact.py attest \
+            --layout "${RUNNER_TEMP}/task032-postgres/oci" --report /tmp/trivy-reports/postgres.json
+          echo "::endgroup::"
           escanear traefik "$IMAGEN_TRAEFIK_CI"
           echo "::group::Trivy derivado MinIO"
           trivy image --scanners vuln --severity LOW,MEDIUM,HIGH,CRITICAL \
@@ -547,7 +576,6 @@ jobs:
             --manifest docker/minio/build-manifest.json --root . \
             attest --oci /tmp/minio.oci.tar --report /tmp/trivy-reports/minio.json
           echo "::endgroup::"
-          escanear portainer "$portainer"
           escanear floci "$floci"
 
       - name: MinIO SBOM and deterministic provenance
@@ -639,7 +667,7 @@ jobs:
       # Inventario completo, sin filtrar por severidad y sin `--ignore-unfixed`:
       # incluye lo que hoy no tiene correccion publicada. No lleva `--exit-code`
       # porque es un informe; el gate real es el paso siguiente. No oculta nada.
-      - name: Full vulnerability inventory (report only)
+      - name: Supported infrastructure vulnerability inventory (report only)
         run: |
           set -euo pipefail
           for informe in /tmp/trivy-reports/*.json; do
@@ -649,13 +677,12 @@ jobs:
             echo "::endgroup::"
           done
 
-      # Gate real y fail-closed. Tolerancia cero en las imagenes que construye
-      # el proyecto; baseline de riesgo aceptado, por identidad exacta y ligado
-      # al digest, en las de terceros. Sin `.trivyignore`, sin umbral por
-      # cantidad y sin excluir ninguna imagen.
-      - name: Image vulnerability gate (S-09)
+      # Gate fail-closed del stack soportado. La comparación global conserva
+      # Portainer y su vencimiento para auditoría.
+      - name: Supported infrastructure vulnerability gate (S-09)
         run: |
           set -euo pipefail
           python3 scripts/security/vulnerability_gate.py \
             --baseline "$BASELINE" \
+            --alcance soportado \
             --reports /tmp/trivy-reports

@@ -35,31 +35,31 @@ from typing import Final
 
 #: Version exacta de la CLI. Debe coincidir con `required_version` de
 #: `terraform/versions.tf`; hay una prueba que lo exige.
-VERSION_DE_TERRAFORM: Final = "1.16.7"
+VERSION_DE_TERRAFORM: Final = "1.17.1"
 
 #: Version exacta del provider oficial de AWS.
-VERSION_DEL_PROVIDER: Final = "6.70.0"
+VERSION_DEL_PROVIDER: Final = "6.72.0"
 
 #: Plataformas soportadas. No hay ARM64: ninguna decision del proyecto lo
 #: autoriza, y `Task/024` ya fijo `linux/amd64` para el artefacto.
 PLATAFORMAS: Final = ("linux_amd64", "windows_amd64")
 
-#: `sha256` de los artefactos oficiales, verificados el 2026-10-23 contra
-#: `https://releases.hashicorp.com/terraform/1.16.7/terraform_1.16.7_SHA256SUMS`,
+#: `sha256` de los artefactos oficiales, verificados en Task/032, iteracion 6, contra
+#: `https://releases.hashicorp.com/terraform/1.17.1/terraform_1.17.1_SHA256SUMS`,
 #: cuyo archivo de sumas lleva firma GPG valida de HashiCorp Security
 #: (clave primaria C874011F0AB405110D02105534365D9472D7468F).
 CHECKSUMS_DE_TERRAFORM: Final = {
-    "linux_amd64": "5454efcf7fc87f0c2113111b9a5c7182f0ca1c6f0f23a1e110a50770a8fe473b",
-    "windows_amd64": "b22dfa64a9530c9b7774f840d98e9bfadc1ae33b1bd2083ffa976828c46e542c",
+    "linux_amd64": "4638628058e71a55212b1c563712eac03b902128f40740f3dc8174df12135061",
+    "windows_amd64": "a3b71365cff94c0f978cf75d86addb075ea1bb6409055ea0ab359bf057d7898a",
 }
 
-#: `sha256` de los artefactos del provider, verificados el 2026-10-22 contra
-#: `https://releases.hashicorp.com/terraform-provider-aws/6.70.0/terraform-provider-aws_6.70.0_SHA256SUMS`.
+#: `sha256` de los artefactos del provider, verificados en Task/032, iteracion 6, contra
+#: `https://releases.hashicorp.com/terraform-provider-aws/6.72.0/terraform-provider-aws_6.72.0_SHA256SUMS`.
 #: Se registran como evidencia de procedencia; la verificacion operativa del
 #: provider la hace Terraform con `.terraform.lock.hcl`.
 CHECKSUMS_DEL_PROVIDER: Final = {
-    "linux_amd64": "58acc041b080778ded75320e241ebcf6cf2ed145bede644b86a4784ce46086c6",
-    "windows_amd64": "2d8c016b3809ab32f536b01bf2c98fcbdeb066b7b7e50f756ff6ff1e0b0539c7",
+    "linux_amd64": "2ffb6b2caaf320b61b406cff192d6e4303b64e32990b69384a056fe5af3d015b",
+    "windows_amd64": "81da89c4557a9fb2943f10e229b4e289852df94255b7186dc7e1dcbd36641a9f",
 }
 
 #: Direccion oficial de descarga. Solo se usa cuando la cache esta vacia.

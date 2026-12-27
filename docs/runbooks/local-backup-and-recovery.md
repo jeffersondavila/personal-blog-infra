@@ -68,7 +68,7 @@ sí se verifica.
 | --- | --- |
 | Docker Desktop | En ejecución. Los scripts fallan de forma explícita si el daemon no responde. |
 | PowerShell | 5.1 o superior. Los scripts se prueban en PowerShell 5.1 de Windows. |
-| Entorno local levantado | Los tres servicios en marcha (`docker compose up -d`). |
+| Entorno local levantado | PostgreSQL y MinIO en marcha. Mientras Portainer esté en pausa, usa `-SkipPortainer` y el [arranque por servicios](local-environment.md#4-arranque). |
 | Archivo `.env` | En la raíz del repositorio. Los scripts lo leen; nunca imprimen sus valores. |
 | Imagen `alpine:3.22` | Se descarga automáticamente la primera vez. |
 | Espacio en disco | Proporcional al contenido: la base de datos vacía y sin objetos ocupa unos 12 KB. |
@@ -142,10 +142,11 @@ Reglas:
 
 ## 4. Crear un backup
 
-Desde `scripts/backup/`:
+Para el respaldo habitual durante la pausa de Portainer, ejecuta desde
+`scripts/backup/`.
 
 ```powershell
-.\New-LocalBackup.ps1
+.\New-LocalBackup.ps1 -SkipPortainer
 ```
 
 Qué hace, en orden:
@@ -159,8 +160,9 @@ Qué hace, en orden:
    - `mc mirror` a un directorio temporal para el **contenido**.
    - `mc stat --json --recursive` y `mc tag list --json` para los **metadatos y tags**.
    - Calcula el SHA-256 de cada objeto y empaqueta el árbol en un `.zip`.
-4. **Portainer**: **detiene el contenedor**, empaqueta su volumen con un contenedor
-   auxiliar y **lo vuelve a arrancar**.
+4. **Portainer** se omite con `-SkipPortainer`. En un respaldo que incluya su
+   volumen, el script restaura el estado inicial del contenedor. El `finally`
+   solo lo reanuda si estaba en ejecución al comenzar.
 5. Calcula los checksums SHA-256 de todos los artefactos, inventarios incluidos.
 6. Escribe el manifiesto.
 
@@ -321,8 +323,11 @@ Este script **no** ejecuta `docker compose down -v`, `docker system prune` ni
 | `docker compose down` | Eliminados | Eliminadas | **Se conservan** | **Intactos** |
 | `docker compose down -v` | Eliminados | Eliminadas | **ELIMINADOS** | **DESTRUIDOS** |
 
-`docker compose down` es seguro: recrea los contenedores desde cero pero vuelve a montar
-los mismos volúmenes.
+La tabla describe los servicios incluidos en la operación. Portainer tiene su
+propio perfil y la recuperación ordinaria del blog lo deja inactivo. Para
+conservar los contenedores habituales, usa el
+[arranque por servicios](local-environment.md#4-arranque) y reserva `down` para
+una reconstrucción autorizada.
 
 **`docker compose down -v` destruye la base de datos, los objetos de MinIO y la
 configuración de Portainer.** No hay deshacer. Antes de ejecutarlo:
@@ -428,6 +433,12 @@ consultando `minio-buckets-<id>.json`.
 
 ### 9.3 Recuperar Portainer
 
+**Procedimiento histórico, fuera de la recuperación soportada.** Portainer
+queda archivado y detenido. Conserva su volumen, respaldo e imagen. La
+recuperación normal del blog usa Compose y Docker Desktop y deja el perfil
+inactivo. Los pasos históricos de abajo necesitan autorización aparte.
+[Runbook de arranque](local-environment.md#4-arranque).
+
 ```powershell
 # 1. Detener Portainer
 docker stop personal-blog-local-portainer
@@ -452,19 +463,25 @@ contraseña son los que existían entonces**.
 Cuando ya no existen ni contenedores ni volúmenes — por ejemplo tras un
 `docker compose down -v`:
 
+Prepara primero el [OCI verificado de PostgreSQL](../../docker/postgres/README.md).
+Deja el perfil archivado `portainer` inactivo durante la recuperación del blog.
+El volumen detenido queda como evidencia y respaldo de la herramienta retirada.
+El ensayo con `Restore-LocalBackupTest.ps1` usa recursos `personal-blog-recovery`
+y omite Portainer si el conjunto no incluye su copia.
+
 ```powershell
 # 1. Recrear el entorno vacío, SOLO la capa de datos
 cd C:\Users\jeffe\Downloads\Blog_Personal\personal-blog-infra
 Copy-Item .env.example .env      # si tampoco existe .env; revisa los valores
-docker compose pull minio portainer     # los unicos de terceros
-docker compose build                    # backend, frontend, postgres y traefik
+docker compose pull minio
+docker compose build                    # backend, frontend y traefik
 docker compose up -d --wait postgres minio
 
 # 2. Verificar el backup antes de usarlo
 cd scripts\backup
 .\Test-LocalBackup.ps1
 
-# 3. Restaurar los tres componentes: secciones 9.1, 9.2 y 9.3
+# 3. Restaurar PostgreSQL y MinIO (secciones 9.1 y 9.2)
 #    El restore de MinIO recrea los buckets que declara el inventario.
 
 # 4. REPROVISIONAR LAS IDENTIDADES RUNTIME. Sin este paso los datos vuelven
@@ -473,7 +490,7 @@ cd ..\..
 ..\personal-blog-backend\.venv\Scripts\python.exe .\scripts\security\runtime_privileges.py --reissue-runtime-credentials --apply
 
 # 5. Levantar el resto del entorno para que el backend tome las credenciales
-docker compose up -d
+docker compose up -d backend frontend traefik
 
 # 6. Comprobar el resultado
 docker compose ps
