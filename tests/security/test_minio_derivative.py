@@ -38,9 +38,13 @@ class MinioDerivativeGovernanceTests(unittest.TestCase):
         El conjunto se comprueba entero y no por su tamano: un cambio de
         severidad, de version corregida o de binario produce una identidad
         distinta y debe notarse aqui, no en produccion.
+
+        Las 21 temporales del 2026-12-27 se comprueban aparte, tambien una a una,
+        en RealBaselineTemporaryAcceptanceTests.
         """
-        findings = self.minio["accepted_findings"]
+        findings = [item for item in self.minio["accepted_findings"] if "temporary" not in item]
         self.assertEqual(len(findings), 10)
+        self.assertEqual(len(self.minio["accepted_findings"]), 10 + 21)
         observado = {
             (item["id"], item["package"], item["severity"],
              item["installed_version"], item["fixed_version"], item["scope"])
@@ -86,8 +90,15 @@ class MinioDerivativeGovernanceTests(unittest.TestCase):
                           "CVE-2026-78667", "CVE-2026-78669", "CVE-2026-97031", "CVE-2026-63209",
                           "CVE-2026-116587", "CVE-2026-78661"):
             self.assertNotIn(corregida, identificadores)
-        for paquete in ("pcre2", "pcre2-syntax", "stdlib", "golang.org/x/net", "github.com/klauspost/compress"):
+        for paquete in ("pcre2", "pcre2-syntax"):
             self.assertNotIn(paquete, paquetes)
+        # 2026-12-27: hay CVE nuevas de Go, x/net y compress, aceptadas TEMPORALMENTE. Solo sobre las versiones que
+        # ya llevan aquellas correcciones, y nunca como residual permanente.
+        corregidas = {"stdlib": "v1.27.3", "golang.org/x/net": "v0.62.0", "github.com/klauspost/compress": "v1.18.7"}
+        for item in findings:
+            if item["package"] in corregidas:
+                self.assertIs(item.get("temporary"), True, item)
+                self.assertEqual(item["installed_version"], corregidas[item["package"]])
 
     def test_the_superseded_identities_are_preserved_not_overwritten(self):
         """Conserva las identidades verificadas hasta Task031 y sus antecesoras por digest."""

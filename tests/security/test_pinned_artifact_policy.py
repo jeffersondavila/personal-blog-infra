@@ -30,6 +30,7 @@ escrita y auditable.
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,6 +40,12 @@ ROOT = Path(__file__).resolve().parents[2]
 GATE = ROOT / "scripts/security/vulnerability_gate.py"
 
 SHA_DEL_ARTEFACTO = "0d17011f0c4664539b164b044903d04e296c86c13cb9f28040076c65cfb3985a"
+
+#: Los artefactos fijados del baseline real y donde los declaran el workflow y el lanzador.
+ARTEFACTOS_FIJADOS = {
+    "terraform": ("SHA256_DE_TERRAFORM", "CHECKSUMS_DE_TERRAFORM", "VERSION_DE_TERRAFORM"),
+    "provider-aws": ("SHA256_DEL_PROVIDER_AWS", "CHECKSUMS_DEL_PROVIDER", "VERSION_DEL_PROVIDER"),
+}
 
 
 def hallazgo(**cambios):
@@ -217,41 +224,46 @@ class CoherenciaDeIdentidadTests(unittest.TestCase):
         self.baseline = json.loads(
             (ROOT / "security/vulnerability-baseline.json").read_text(encoding="utf-8")
         )
-        self.entrada = next(
-            (i for i in self.baseline["images"] if i["key"] == "terraform"), None
-        )
-        if self.entrada is None:
-            self.skipTest("todavia no existe la entrada `terraform` en el baseline")
+        self.entradas = {
+            i["key"]: i for i in self.baseline["images"] if i["policy"] == "pinned-artifact"
+        }
+
+    def test_los_artefactos_fijados_son_terraform_y_el_provider(self):
+        self.assertEqual(set(self.entradas), set(ARTEFACTOS_FIJADOS))
 
     def test_el_workflow_verifica_el_mismo_sha256_que_acepta_el_baseline(self):
-        import re
-
         flujo = (ROOT / ".github/workflows/ci-infra.yml").read_text(encoding="utf-8")
-        m = re.search(r"SHA256_DE_TERRAFORM:\s*'([0-9a-f]{64})'", flujo)
-        self.assertIsNotNone(m, "el workflow no declara SHA256_DE_TERRAFORM")
-        self.assertEqual(
-            m.group(1),
-            self.entrada["expected_sha256"],
-            "el sha256 que CI verifica no es el que el baseline acepta",
-        )
+        for clave, (variable, _, _) in ARTEFACTOS_FIJADOS.items():
+            with self.subTest(artefacto=clave):
+                m = re.search(variable + r":\s*'([0-9a-f]{64})'", flujo)
+                self.assertIsNotNone(m, f"el workflow no declara {variable}")
+                self.assertEqual(
+                    m.group(1),
+                    self.entradas[clave]["expected_sha256"],
+                    "el sha256 que CI verifica no es el que el baseline acepta",
+                )
 
     def test_el_lanzador_fija_el_mismo_sha256(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         from laboratorio import herramientas
 
-        self.assertEqual(
-            herramientas.CHECKSUMS_DE_TERRAFORM["linux_amd64"],
-            self.entrada["expected_sha256"],
-            "el sha256 que fija el laboratorio no es el que el baseline acepta",
-        )
+        for clave, (_, checksums, _) in ARTEFACTOS_FIJADOS.items():
+            with self.subTest(artefacto=clave):
+                self.assertEqual(
+                    getattr(herramientas, checksums)["linux_amd64"],
+                    self.entradas[clave]["expected_sha256"],
+                    "el sha256 que fija el laboratorio no es el que el baseline acepta",
+                )
 
     def test_la_version_declarada_coincide(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         from laboratorio import herramientas
 
-        self.assertEqual(
-            self.entrada["reference"], f"terraform:{herramientas.VERSION_DE_TERRAFORM}"
-        )
+        for clave, (_, _, version) in ARTEFACTOS_FIJADOS.items():
+            with self.subTest(artefacto=clave):
+                self.assertEqual(
+                    self.entradas[clave]["reference"], f"{clave}:{getattr(herramientas, version)}"
+                )
 
 
 class VerificadorDeCoherenciaTests(unittest.TestCase):
@@ -281,8 +293,14 @@ class VerificadorDeCoherenciaTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "scripts"))
         from laboratorio import herramientas
 
-        self.checksums = dict(herramientas.CHECKSUMS_DE_TERRAFORM)
-        self.versiones = {"terraform": herramientas.VERSION_DE_TERRAFORM}
+        self.checksums = {
+            clave: dict(getattr(herramientas, checksums))
+            for clave, (_, checksums, _) in ARTEFACTOS_FIJADOS.items()
+        }
+        self.versiones = {
+            clave: getattr(herramientas, version)
+            for clave, (_, _, version) in ARTEFACTOS_FIJADOS.items()
+        }
 
     def verificar(self, baseline=None, flujo=None, checksums=None, versiones=None):
         return self.gate.verificar_coherencia_de_identidad(
@@ -292,45 +310,62 @@ class VerificadorDeCoherenciaTests(unittest.TestCase):
             versiones if versiones is not None else self.versiones,
         )
 
-    def entrada(self, baseline):
-        return next(i for i in baseline["images"] if i["key"] == "terraform")
+    def entrada(self, baseline, clave):
+        return next(i for i in baseline["images"] if i["key"] == clave)
 
     def test_el_estado_real_del_repositorio_es_coherente(self):
-        comprobadas = self.verificar()
-        self.assertIn("terraform", comprobadas)
+        self.assertEqual(set(self.verificar()), set(ARTEFACTOS_FIJADOS))
 
     def test_sha_del_baseline_manipulado_es_rojo(self):
         """Este es exactamente el control negativo numero 6."""
-        b = json.loads(json.dumps(self.baseline))
-        self.entrada(b)["expected_sha256"] = "f" * 64
-        with self.assertRaises(self.gate.GateError) as capturado:
-            self.verificar(baseline=b)
-        self.assertIn("f" * 64, str(capturado.exception))
+        for clave in ARTEFACTOS_FIJADOS:
+            with self.subTest(artefacto=clave):
+                b = json.loads(json.dumps(self.baseline))
+                self.entrada(b, clave)["expected_sha256"] = "f" * 64
+                with self.assertRaises(self.gate.GateError) as capturado:
+                    self.verificar(baseline=b)
+                self.assertIn("f" * 64, str(capturado.exception))
 
     def test_sha_del_workflow_manipulado_es_rojo(self):
-        flujo = self.flujo.replace(
-            self.entrada(self.baseline)["expected_sha256"], "e" * 64
-        )
-        with self.assertRaises(self.gate.GateError):
-            self.verificar(flujo=flujo)
+        for clave in ARTEFACTOS_FIJADOS:
+            with self.subTest(artefacto=clave):
+                flujo = self.flujo.replace(
+                    self.entrada(self.baseline, clave)["expected_sha256"], "e" * 64
+                )
+                with self.assertRaises(self.gate.GateError) as capturado:
+                    self.verificar(flujo=flujo)
+                self.assertIn("e" * 64, str(capturado.exception))
 
     def test_sha_del_lanzador_manipulado_es_rojo(self):
-        with self.assertRaises(self.gate.GateError):
-            self.verificar(checksums={"linux_amd64": "d" * 64})
+        for clave in ARTEFACTOS_FIJADOS:
+            with self.subTest(artefacto=clave):
+                with self.assertRaises(self.gate.GateError) as capturado:
+                    self.verificar(checksums={**self.checksums, clave: {"linux_amd64": "d" * 64}})
+                self.assertIn("d" * 64, str(capturado.exception))
 
     def test_version_discordante_es_rojo(self):
-        with self.assertRaises(self.gate.GateError):
-            self.verificar(versiones={"terraform": "9.9.9"})
+        for clave in ARTEFACTOS_FIJADOS:
+            with self.subTest(artefacto=clave):
+                with self.assertRaises(self.gate.GateError) as capturado:
+                    self.verificar(versiones={**self.versiones, clave: "9.9.9"})
+                self.assertIn(f"{clave}:9.9.9", str(capturado.exception))
 
     def test_si_el_workflow_no_declara_el_sha_es_rojo(self):
         """Quitar la verificacion de CI no puede dejar la coherencia sin comprobar."""
-        import re
-
-        flujo = re.sub(r"SHA256_DE_TERRAFORM:.*", "", self.flujo)
-        with self.assertRaises(self.gate.GateError):
-            self.verificar(flujo=flujo)
+        for clave, (variable, _, _) in ARTEFACTOS_FIJADOS.items():
+            with self.subTest(artefacto=clave):
+                flujo = re.sub(variable + r":.*", "", self.flujo)
+                with self.assertRaises(self.gate.GateError) as capturado:
+                    self.verificar(flujo=flujo)
+                self.assertIn(variable, str(capturado.exception))
 
     def test_si_el_lanzador_no_declara_la_plataforma_es_rojo(self):
+        for clave in ARTEFACTOS_FIJADOS:
+            for faltante in ({clave: {}}, {clave: {"windows_amd64": "a" * 64}}):
+                with self.subTest(artefacto=clave, faltante=faltante):
+                    with self.assertRaises(self.gate.GateError) as capturado:
+                        self.verificar(checksums={**self.checksums, **faltante})
+                    self.assertIn("linux_amd64", str(capturado.exception))
         with self.assertRaises(self.gate.GateError):
             self.verificar(checksums={})
 
@@ -348,6 +383,38 @@ class VerificadorDeCoherenciaTests(unittest.TestCase):
                          "accepted_findings": []}]}
         with self.assertRaises(self.gate.GateError):
             self.verificar(baseline=b)
+
+
+class ProviderEnElWorkflowTests(unittest.TestCase):
+    """CI escanea el provider fijado y no otro, y el juicio lo hace el mismo gate que con el resto.
+
+    Hasta el 2026-12-27 el provider no tenia entrada en el baseline y su paso se juzgaba a si mismo. Al darle una,
+    lo que ese paso garantizaba tiene que seguir garantizado en otro sitio: identidad antes de escanear, informe
+    con contenido y ningun artefacto escaneado sin entrada con la que compararlo.
+    """
+
+    def setUp(self):
+        self.flujo = (ROOT / ".github/workflows/ci-infra.yml").read_text(encoding="utf-8")
+        inicio = self.flujo.index("- name: Scan the pinned AWS provider")
+        self.paso = self.flujo[inicio:self.flujo.index("\n      - name:", inicio)]
+
+    def test_la_identidad_se_comprueba_antes_de_escanear(self):
+        orden = [self.paso.index(fragmento) for fragmento in (
+            '"${SHA256_DEL_PROVIDER_AWS}  /tmp/provider-aws.zip" | sha256sum --check --strict -',
+            'cmp "$plugin" /tmp/trivy-provider/',
+            "trivy rootfs",
+        )]
+        self.assertEqual(orden, sorted(orden))
+
+    def test_un_informe_vacio_sigue_fallando(self):
+        self.assertIn("if paquetes == 0:", self.paso)
+        self.assertIn("raise SystemExit('informe vacio", self.paso)
+
+    def test_el_baseline_cubre_exactamente_lo_que_ci_escanea(self):
+        escaneados = set(re.findall(r"/tmp/trivy-reports/([a-z-]+)\.json", self.flujo))
+        escaneados |= set(re.findall(r"(?m)^ +escanear ([a-z-]+) ", self.flujo))
+        baseline = json.loads((ROOT / "security/vulnerability-baseline.json").read_text(encoding="utf-8"))
+        self.assertEqual(escaneados, {i["key"] for i in baseline["images"]} - {"portainer"})
 
 
 class CoexistenciaTests(unittest.TestCase):
@@ -385,7 +452,10 @@ class CoexistenciaTests(unittest.TestCase):
             (ROOT / "security/vulnerability-baseline.json").read_text(encoding="utf-8")
         )
         por_clave = {i["key"]: i for i in datos["images"]}
-        self.assertEqual(len(por_clave["minio"]["accepted_findings"]), 10)
+        # 2026-12-27: MinIO suma 21 aceptaciones TEMPORALES. Su lista exacta la fija RealBaselineTemporaryAcceptanceTests;
+        # las historicas siguen siendo las 10.
+        historicas_de_minio = [f for f in por_clave["minio"]["accepted_findings"] if "temporary" not in f]
+        self.assertEqual(len(historicas_de_minio), 10)
         self.assertNotIn("CVE-2026-84445", {f["id"] for f in por_clave["minio"]["accepted_findings"]})
         # Task/031 (2026-10-25): Portainer 2.45.3 suma UNA aceptacion TEMPORAL autorizada, cuya caducidad hace cumplir
         # la gate; su identidad exacta y sus fechas las fija RealBaselineTemporaryAcceptanceTests. Las historicas,
