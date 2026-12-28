@@ -275,9 +275,10 @@ def comprobar_iam(contrato: dict, rol: dict, politica: dict, *, anterior_a_repar
 
 def recursos_del_estado(
     estado: dict, *, salidas_esperadas: dict | None = None, con_modulos: bool = False,
+    versiones: tuple[str, ...] = (VERSION_DE_TERRAFORM,),
 ) -> list:
     require(
-        estado["format_version"].split(".")[0] == "1" and estado["terraform_version"] == VERSION_DE_TERRAFORM,
+        estado["format_version"].split(".")[0] == "1" and estado["terraform_version"] in versiones,
         "STATE_FORMAT",
     )
     values = estado["values"]
@@ -325,6 +326,47 @@ def comprobar_refresh_de_reparacion(plan: dict, estado: dict, previo: dict) -> N
     require(all(estado[k] == previo[k] for k in RECURSOS - vistos), "REPARACION_REFRESH")
 
 
+def comprobar_entradas(plan: dict, contrato: dict, entorno: dict[str, str]) -> None:
+    cuenta, region, prefijo, bucket = identidad_del_contrato(contrato)
+    variables = {k: v["value"] for k, v in plan["variables"].items()}
+    require(
+        variables["cuenta_esperada"] == cuenta and variables["region"] == region and variables["prefijo"] == prefijo
+        and variables["laboratorio"] is False and not any(variables.get("endpoints_aws", {}).values())
+        and variables["nombre_del_bucket_de_medios"] == bucket
+        and variables["arn_del_bucket_de_medios"] == "arn:aws:s3:::" + bucket
+        and variables["variables_de_la_aplicacion"] == entorno
+        and variables["sql_de_lambda"] == contrato_sql(contrato)
+        and not any(variables.get(k) for k in ("parametros", "variables_del_sdk")),
+        "INPUTS_DEL_PLAN",
+    )
+
+
+def comprobar_recursos(contrato: dict, recursos: dict, zip_sha256: str, entorno: dict[str, str]) -> None:
+    """Valores aprobados de los cuatro recursos, procedan de un plan o de un estado."""
+    cuenta, _, prefijo, _ = identidad_del_contrato(contrato)
+    app, logs, rol, policy = (recursos[k] for k in (LAMBDA, LOG, ROLE, POLICY))
+    name = prefijo + "-backend"
+    capacidad = [contrato[k] for k in ("memoria_mb", "timeout_s", "concurrencia")]
+    require(
+        all(type(v) is int and v > 0 for v in capacidad)
+        and [app["memory_size"], app["timeout"], app["reserved_concurrent_executions"]] == capacidad, "D12",
+    )
+    require(
+        app["function_name"] == name and app["role"] == f"arn:aws:iam::{cuenta}:role/{prefijo}-lambda"
+        and app["package_type"] == "Zip" and app["runtime"] == "python3.12"
+        and app["handler"] == "app.lambda_handler.handler" and app["architectures"] == ["x86_64"]
+        and app["source_code_hash"] == base64.b64encode(bytes.fromhex(zip_sha256)).decode("ascii")
+        and not any(app.get(k) for k in (
+            "layers", "image_uri", "s3_bucket", "s3_key", "s3_object_version", "file_system_config",
+            "dead_letter_config", "snap_start", "publish", "code_signing_config_arn", "kms_key_arn",
+        )), "ZIP_O_CONFIG_LAMBDA",
+    )
+    require(app["environment"] == [{"variables": entorno}], "LAMBDA_ENVIRONMENT")
+    comprobar_red(contrato, app["vpc_config"])
+    require(logs["name"] == "/aws/lambda/" + name and logs["retention_in_days"] == 14, "LOGS")
+    comprobar_iam(contrato, rol, policy)
+
+
 def comprobar_plan(plan: dict, estado: dict, contrato: dict, zip_sha256: str, *, reparacion_iam: bool = False) -> None:
     """Revisa cuatro altas iniciales o la corrección exacta del arranque KMS."""
     sin_secretos(plan)
@@ -339,17 +381,7 @@ def comprobar_plan(plan: dict, estado: dict, contrato: dict, zip_sha256: str, *,
     if not reparacion_iam:
         require(not recursos_del_estado(estado), "STATE_NO_VACIO")
     cuenta, region, prefijo, bucket = identidad_del_contrato(contrato)
-    variables = {k: v["value"] for k, v in plan["variables"].items()}
-    require(
-        variables["cuenta_esperada"] == cuenta and variables["region"] == region and variables["prefijo"] == prefijo
-        and variables["laboratorio"] is False and not any(variables.get("endpoints_aws", {}).values())
-        and variables["nombre_del_bucket_de_medios"] == bucket
-        and variables["arn_del_bucket_de_medios"] == "arn:aws:s3:::" + bucket
-        and variables["variables_de_la_aplicacion"] == entorno_aprobado(contrato)
-        and variables["sql_de_lambda"] == contrato_sql(contrato)
-        and not any(variables.get(k) for k in ("parametros", "variables_del_sdk")),
-        "INPUTS_DEL_PLAN",
-    )
+    comprobar_entradas(plan, contrato, entorno_aprobado(contrato))
     salidas = plan["output_changes"]
     require(set(salidas) == OUTPUTS, "OUTPUT_NO_PREVISTO")
     esperadas = {
@@ -434,28 +466,8 @@ def comprobar_plan(plan: dict, estado: dict, contrato: dict, zip_sha256: str, *,
                          for r in module.get("resources", []) if r["mode"] == "managed"}
     require(not planned.get("resources") or all(r["mode"] == "data" for r in planned["resources"]), "ROOT_RECURSOS")
     require(planned_resources == cambios, "PLAN_VALORES_INCOHERENTES")
-    app, logs, rol, policy = (cambios[k] for k in (LAMBDA, LOG, ROLE, POLICY))
-    name = prefijo + "-backend"
-    capacidad = [contrato[k] for k in ("memoria_mb", "timeout_s", "concurrencia")]
-    require(
-        all(type(v) is int and v > 0 for v in capacidad)
-        and [app["memory_size"], app["timeout"], app["reserved_concurrent_executions"]] == capacidad, "D12",
-    )
-    require(
-        app["function_name"] == name and app["role"] == f"arn:aws:iam::{cuenta}:role/{prefijo}-lambda"
-        and app["package_type"] == "Zip" and app["runtime"] == "python3.12"
-        and app["handler"] == "app.lambda_handler.handler" and app["architectures"] == ["x86_64"]
-        and app["source_code_hash"] == base64.b64encode(bytes.fromhex(zip_sha256)).decode("ascii")
-        and not any(app.get(k) for k in (
-            "layers", "image_uri", "s3_bucket", "s3_key", "s3_object_version", "file_system_config",
-            "dead_letter_config", "snap_start", "publish", "code_signing_config_arn", "kms_key_arn",
-        )), "ZIP_O_CONFIG_LAMBDA",
-    )
-    require(app["environment"] == [{"variables": entorno_aprobado(contrato)}], "LAMBDA_ENVIRONMENT")
-    comprobar_red(contrato, app["vpc_config"])
-    require(logs["name"] == "/aws/lambda/" + name and logs["retention_in_days"] == 14, "LOGS")
     if reparacion_iam:
         # El reflejo de IAM se contrastó con la política anterior. Terraform lo
         # refresca al leer el rol, sin administrarlo a través del recurso rol.
-        rol = {k: v for k, v in rol.items() if k != "inline_policy"}
-    comprobar_iam(contrato, rol, policy)
+        cambios[ROLE] = {k: v for k, v in cambios[ROLE].items() if k != "inline_policy"}
+    comprobar_recursos(contrato, cambios, zip_sha256, entorno_aprobado(contrato))
