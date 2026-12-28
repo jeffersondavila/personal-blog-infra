@@ -16,7 +16,6 @@
 # Lo que queda por decidir antes de que esto sea operativo:
 #   - region y nombres reales      -> ETAPA 10
 #   - dominio                      -> D-07, Task/035
-#   - stage y base path            -> Task/033
 #   - memoria y timeout reales     -> D-12, Task/032
 #   - retencion de logs real       -> D-11, Task/031
 #   - politica de medios y CDN     -> D-08, Task/030
@@ -59,6 +58,7 @@ lambda_concurrencia_reservada = 20
 dias_de_retencion_de_logs = 14
 
 # El expediente verificado aporta sql_de_lambda y el mapa de ambiente.
+# Desde Task/033 incluye BLOG_TRUSTED_PROXY_HOP_COUNT = "0" (DH-033-6).
 # La URL de blog_app carece de contraseña. Solo se entrega el ARN de SSM.
 variables_de_la_aplicacion = {}
 parametros                 = {}
