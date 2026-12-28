@@ -20,6 +20,7 @@ Lambda publicada no ha cambiado. La fase 3 sigue bloqueada por las
 | infra | Un comando de solo lectura compara con AWS el contrato en el que confía el gate |
 | infra | Runbook de despliegue, validación y reversión |
 | infra | Procedimiento para adoptar las versiones corregidas que exige el gate, y un comando local que avisa cuando salen |
+| infra | [WORKFLOW §3.1](../project-management/WORKFLOW.md#31-limpieza-de-temporales): cada tarea limpia sus temporales al cerrarse |
 | backend | Imágenes de 4 MiB como máximo. Pruebas de R-46 y del login codificado |
 | frontend | El panel avisa antes de enviar una imagen mayor de 4 MiB y explica qué hacer |
 

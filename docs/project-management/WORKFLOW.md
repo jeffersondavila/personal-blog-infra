@@ -226,7 +226,8 @@ se detiene hasta que el usuario complete el paso 13:
 18. **Publicar `dev`** después de la normalización.
 19. **Confirmar que `main` y `dev` tienen el mismo contenido** y que los
     árboles de trabajo están limpios.
-20. **Solo entonces iniciar la siguiente tarea**.
+20. **Limpiar los temporales de la tarea** como indica la sección 3.1.
+21. **Solo entonces iniciar la siguiente tarea**.
 
 Restricciones:
 
@@ -245,6 +246,46 @@ Restricciones:
 > Este flujo entra en vigor a partir de `Task/002.1-Configurar-Claude-Code`.
 > Las fichas y reportes de `Task/001` y `Task/002` conservan el flujo anterior
 > como registro histórico; no son instrucciones vigentes.
+
+---
+
+## 3.1 Limpieza de temporales
+
+> **Vigente desde el 2026-12-28**, por decisión del usuario. Vale también para los
+> mantenimientos.
+
+**Cada tarea limpia sus temporales al cerrarse.** Solo se conservan los de la tarea en curso
+y lo que todavía haga falta para algo pendiente.
+
+Son temporales de una tarea:
+
+- Sus carpetas en `tmp/` y lo que generó dentro de los repositorios, como `.terraform`,
+  `generado/`, `coverage`, `dist`, paquetes y cachés.
+- Su material privado en `%LOCALAPPDATA%\PersonalBlog`, como planes guardados, lecturas de
+  AWS y copias de states o del provider.
+- Sus carpetas en `%TEMP%` y sus imágenes, contenedores, volúmenes, *builders* y caché de
+  Docker.
+
+**Lo que deba sobrevivir se mueve a un lugar definitivo, con su motivo y su fecha de retiro.**
+
+| Qué | Lugar definitivo |
+| --- | --- |
+| Conocimiento y guiones reutilizables | El repositorio, dentro del PR de la tarea |
+| Backends, variables, contratos y states | `%LOCALAPPDATA%\PersonalBlog`, en la carpeta de su root y con acceso solo para el usuario y `SYSTEM` |
+| Imágenes, parches y evidencia sin datos privados | `%LOCALAPPDATA%\personal-blog-infra` |
+
+Fuera del repositorio, el motivo y la fecha se anotan en un `LEEME.md` junto a lo conservado.
+Si no hay una fecha, se anota el hecho que permite retirarlo.
+
+Al limpiar:
+
+1. Se hace un inventario y se busca qué scripts, pruebas, runbooks o documentos usan cada ruta.
+2. Se mueve primero lo que sobrevive, se comprueban sus hashes y se actualizan las referencias.
+3. Se borra por ruta o nombre exactos, uno a uno y sin seguir enlaces. No se usan `git clean`,
+   `docker system prune` ni `docker volume prune`.
+4. No se tocan `.env`, `secrets/`, los respaldos ni los volúmenes de los contenedores
+   habituales.
+5. Lo dudoso, y lo que no sea de la tarea, se consulta con el usuario antes de borrarlo.
 
 ---
 
