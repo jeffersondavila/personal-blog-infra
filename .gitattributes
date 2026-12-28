@@ -61,8 +61,8 @@
 *.cmd       text eol=crlf
 
 # --- Binarios: nunca se convierten -----------------------------------------
-# Los binarios conservan sus bytes. Los APK locales de PostgreSQL se verifican
-# contra sus firmas de Alpine y los SHA-256 fijados en el manifiesto.
+# Los binarios conservan sus bytes. Los APK locales de PostgreSQL y Traefik se
+# verifican contra sus firmas de Alpine y los SHA-256 fijados junto a cada receta.
 *.png       binary
 *.jpg       binary
 *.jpeg      binary
@@ -74,6 +74,7 @@
 *.tar       binary
 *.dump      binary
 docker/postgres/apks/*.apk binary
+docker/traefik/apks/*.apk binary
 
 # Los parches conservan el contexto literal de go.mod y go.sum.
 docker/minio/minio-deps-xnet-0.62.0-jose-4.1.6.patch whitespace=-space-before-tab,-blank-at-eol

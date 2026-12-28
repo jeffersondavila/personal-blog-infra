@@ -2,6 +2,13 @@
 
 ## Mantenimiento pendiente de PostgreSQL y Traefik locales
 
+**Actualización del 2026-12-27.** El mantenimiento posterior a Task032 corrigió
+las dos recetas, y S-09 dio cero accionables en ambas imágenes finales.
+PostgreSQL conserva 17.11 con los APK de su
+[manifiesto](../../docker/postgres/build-manifest.json) y Traefik pasa a 3.7.23
+con los de su [receta](../../docker/traefik/Dockerfile). El resto de la sección
+conserva el estado del 6 de diciembre.
+
 Enmienda de alcance aprobada el **2026-12-06 (America/Guatemala)**.
 El gate del despliegue de Lambda evalúa el ZIP, las herramientas y la
 configuración que intervienen en AWS. S-09 sigue siendo obligatorio para

@@ -49,6 +49,10 @@ env:
   # prueba unitaria que exige que no discrepen.
   VERSION_DE_TERRAFORM: '1.17.1'
   SHA256_DE_TERRAFORM: '4638628058e71a55212b1c563712eac03b902128f40740f3dc8174df12135061'
+  # Provider oficial de AWS: el mismo sha256 que fijan el lanzador y los locks
+  # (`zh:`) y que acepta el baseline.
+  VERSION_DEL_PROVIDER_AWS: '6.72.0'
+  SHA256_DEL_PROVIDER_AWS: '2ffb6b2caaf320b61b406cff192d6e4303b64e32990b69384a056fe5af3d015b'
   # BuildKit del builder dedicado que exporta el OCI de MinIO. Se fija por
   # DIGEST del indice multi-arquitectura, no por la etiqueta `buildx-stable-1`,
   # que es movil: el indice resuelve linux/amd64 en el runner y corresponde a
@@ -623,20 +627,25 @@ jobs:
               )
           PY
 
-      # El provider oficial se escanea tambien, y NO tiene entrada de baseline:
-      # su resultado es cero accionables y debe seguir siendolo. Si algun dia
-      # dejara de serlo, este paso lo hara visible en el inventario y el gate
-      # fallara por un accionable sin aprobar.
-      - name: Scan the pinned AWS provider (no baseline entry expected)
+      # El provider oficial entra en S-09 con las mismas reglas que Terraform: el
+      # ZIP publicado se comprueba con `sha256sum` antes de escanear, y su binario
+      # tiene que ser el mismo que instalo `terraform init` con el lock. Los
+      # hallazgos los juzga el gate con la entrada `provider-aws` del baseline.
+      - name: Scan the pinned AWS provider
         run: |
           set -euo pipefail
+          url="https://releases.hashicorp.com/terraform-provider-aws/${VERSION_DEL_PROVIDER_AWS}/terraform-provider-aws_${VERSION_DEL_PROVIDER_AWS}_linux_amd64.zip"
+          curl --fail --silent --show-error --location --output /tmp/provider-aws.zip "$url"
+          echo "${SHA256_DEL_PROVIDER_AWS}  /tmp/provider-aws.zip" | sha256sum --check --strict -
           plugin=$(find terraform/.terraform/providers -type f -name 'terraform-provider-aws*' | head -1)
           if [ -z "$plugin" ]; then
             echo "No se encontro el plugin del provider; se instala en el paso de init."
             exit 1
           fi
           mkdir -p /tmp/trivy-provider
-          cp "$plugin" /tmp/trivy-provider/
+          unzip -q /tmp/provider-aws.zip 'terraform-provider-aws*' -d /tmp/trivy-provider
+          cmp "$plugin" /tmp/trivy-provider/terraform-provider-aws*
+          echo "El binario instalado por terraform init es el del ZIP oficial verificado."
           echo "::group::Trivy provider"
           trivy rootfs --scanners vuln --severity LOW,MEDIUM,HIGH,CRITICAL \
             --format json --output /tmp/trivy-reports/provider-aws.json /tmp/trivy-provider
@@ -645,23 +654,9 @@ jobs:
           import json
           informe = json.load(open('/tmp/trivy-reports/provider-aws.json', encoding='utf-8'))
           paquetes = sum(len(r.get('Packages') or []) for r in informe.get('Results') or [])
-          altos = [
-              v for r in informe.get('Results') or []
-              for v in (r.get('Vulnerabilities') or [])
-              if v.get('Severity') in ('HIGH', 'CRITICAL') and v.get('FixedVersion')
-          ]
           print('paquetes inventariados:', paquetes)
-          print('accionables:', len(altos))
           if paquetes == 0:
               raise SystemExit('informe vacio: ausencia de analisis, no ausencia de riesgo.')
-          if altos:
-              for v in altos:
-                  print(' -', v.get('VulnerabilityID'), v.get('PkgName'), v.get('Severity'))
-              raise SystemExit(
-                  'el provider tiene hallazgos accionables y NO tiene entrada de baseline. '
-                  'Requiere decision humana explicita antes de aceptar cualquier residual.'
-              )
-          print('El provider sigue limpio y no necesita baseline.')
           PY
 
       # Inventario completo, sin filtrar por severidad y sin `--ignore-unfixed`:

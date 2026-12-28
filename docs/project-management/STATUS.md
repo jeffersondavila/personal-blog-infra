@@ -1,5 +1,12 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-27 (America/Guatemala) — Aceptación temporal de hallazgos de S-09.**
+Mantenimiento posterior a Task032, que sigue cerrada. Para recuperar CI, el
+usuario aceptó el riesgo de 39 HIGH de MinIO, Terraform, Floci y el provider
+de AWS hasta el 2027-01-31, y el de CVE-2026-137940 en Pillow hasta el
+2027-01-09. No están corregidos y una CI verde no autoriza un despliegue.
+[Riesgo, fechas y corrección esperada](../architecture/s09-aceptaciones-temporales.md).
+
 **2026-12-27 (America/Guatemala) — Task032 Aprobada.**
 El usuario aprobó el despliegue de Lambda privada y la configuración
 inicial de D-12. El avance global alcanza **32/41 (≈ 78 %)** y la ETAPA 10
