@@ -98,7 +98,7 @@ class PostgresArtifactTests(unittest.TestCase):
         dockerfile.write_bytes((artifact.RECIPE / "Dockerfile").read_bytes())
         with patch.object(artifact, "RECIPE", recipe):
             artifact.verify_recipe()
-            apk = recipe / "apks/libxml2-2.13.9-r3.apk"
+            apk = recipe / "apks/libxml2-2.13.9-r5.apk"
             contents = apk.read_bytes()
             apk.write_bytes(contents[:-1] + bytes([contents[-1] ^ 1]))
             with self.assertRaisesRegex(ValueError, "libxml2"):

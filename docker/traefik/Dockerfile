@@ -1,6 +1,12 @@
-ARG TRAEFIK_IMAGE=traefik:v3.7.17@sha256:f4bb143d1135a579b630ed491e17ec50f6f7c9c6a30585ff3d385471d2a86f5a
+ARG TRAEFIK_IMAGE=traefik:v3.7.23@sha256:ba775bcc536876fbb0e2ee9953fe5e2d6bc8e8b2c71f35ca5b6fb253e6317745
 FROM ${TRAEFIK_IMAGE}
-# v3.7.17 se compila con Go 1.27.3. Alpine 3.24.4 ya incluye libcrypto3 y libssl3 fijadas.
-# El pin exacto impide que una base diferente cambie los paquetes admitidos.
-RUN apk add --no-cache libcrypto3=3.5.9-r0 libssl3=3.5.9-r0
+# APK oficiales de Alpine 3.25 main para linux/amd64. OpenSSL sigue en la versión de la base fijada.
+RUN --network=none --mount=type=bind,source=apks,target=/offline-apks,readonly \
+    cd /offline-apks \
+    && set -- ./busybox-1.38.0-r13.apk ./busybox-binsh-1.38.0-r13.apk ./ssl_client-1.38.0-r13.apk \
+    && sha256sum "$@" | cmp - SHA256SUMS \
+    && apk verify "$@" \
+    && apk info -e libcrypto3=3.5.10-r0 libssl3=3.5.10-r0 \
+    && apk --no-logfile --repositories-file /dev/null add --no-network --no-cache \
+        busybox=1.38.0-r13 busybox-binsh=1.38.0-r13 ssl_client=1.38.0-r13 "$@"
 USER 65532:65532

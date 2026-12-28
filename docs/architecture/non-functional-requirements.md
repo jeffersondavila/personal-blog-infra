@@ -58,6 +58,11 @@ Relacionados: [security-boundaries.md](security-boundaries.md) ·
 > - **S-09 sigue siendo de `Task/019`–`Task/021`.** `Task/018` hizo auditorías
 >   **puntuales y fechadas**, no automatización: una auditoría puntual caduca.
 
+**S-09 — aceptaciones temporales desde el 2026-12-27.** El usuario aceptó hallazgos
+exactos y con fecha de vencimiento, también en el backend. No están corregidos.
+Prevalecen sobre las descripciones fechadas de esta sección.
+[Lista, riesgo y reglas](s09-aceptaciones-temporales.md).
+
 **S-09 frontend — Vigente desde el 2026-09-08 (`Task/019`).**
 La CI usa `npm ci` con versiones exactas y lockfile v3; `npm audit` examina el árbol
 completo, incluidas herramientas de desarrollo, y conserva su fallo predeterminado
