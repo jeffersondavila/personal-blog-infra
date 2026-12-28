@@ -9,7 +9,7 @@
 | **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
-| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0`<br>Backend `1e4796345215724c42716d7933443fb5b6b1dfbb`<br>Frontend `72f73b5dab777d70732e31f9b0b5b09474157f8b`. Se creó sobre `7dce98aff239d61ae3ae15213d9a3f5ebf0fb8ce` y se reaplicó el 2026-12-28, tras actualizar las dependencias |
+| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0`<br>Backend `1e4796345215724c42716d7933443fb5b6b1dfbb`<br>Frontend `b97a007577afef97d603431a94e01822c01d5699`. Se creó sobre `7dce98aff239d61ae3ae15213d9a3f5ebf0fb8ce`; el 2026-12-28 se reaplicó sobre `72f73b5dab777d70732e31f9b0b5b09474157f8b` e integró `main` tras dos mantenimientos |
 | **Fecha de inicio / actualización** | 2026-12-27 / 2026-12-28 (America/Guatemala) |
 
 ## 0. Preparación Git
@@ -21,7 +21,8 @@
 | 3 | Rama creada desde `main` | Sí. Infra en la fase 1; backend y frontend en la fase 2 |
 | 4 | `HEAD == main` justo después de crearla | Sí, en los tres repositorios |
 
-La rama no existía en `origin` en ninguno de los tres repositorios.
+La rama no existía en `origin` en ninguno de los tres repositorios. Se publicó en los tres el
+2026-12-28, con autorización del usuario y sin pull request.
 
 ## 1. Objetivo
 
@@ -84,6 +85,7 @@ autorización expresa.
 | Fases nuevas del gate | infra | `scripts/lambda_gate`, `tests/lambda_gate` |
 | Runbook de despliegue y reversión | infra | [docs/runbooks/task033-api-gateway.md](../runbooks/task033-api-gateway.md) |
 | Reporte | infra | [docs/task-reports/TASK-033-report.md](../task-reports/TASK-033-report.md) |
+| Consulta de versiones corregidas y cómo adoptarlas | infra | `scripts/security/versiones_corregidas.py`, [docs/runbooks/adoptar-versiones-corregidas.md](../runbooks/adoptar-versiones-corregidas.md) |
 | Límite de imágenes, pruebas de R-46 y del login codificado | backend | `app/modules/media`, `tests` |
 | Límite de imágenes con mensaje claro | frontend | `src/services/admin`, `src/features/admin`, `src/pages/admin` |
 
@@ -111,6 +113,9 @@ Fase 3, cuando se autorice:
 11. El límite de peticiones actúa y el registro contiene solo los campos aprobados.
 12. El cierre y la reapertura se demuestran en AWS.
 13. El costo observado se compara con el estimado.
+
+El [reporte §10](../task-reports/TASK-033-report.md#10-revisión-final) clasifica cada criterio con su
+evidencia: del 1 al 8, cumplidos; del 9 al 13, pendientes de la fase 3.
 
 ## 7. TDD / Plan test-first
 
@@ -227,7 +232,9 @@ DH-033-1 a DH-033-13, en el [diseño §15](../architecture/task033-api-gateway-d
 ## 13. Documentación creada o actualizada
 
 - Nuevos: esta ficha, el [diseño](../architecture/task033-api-gateway-design.md), el
-  [runbook](../runbooks/task033-api-gateway.md) y el [reporte](../task-reports/TASK-033-report.md).
+  [runbook](../runbooks/task033-api-gateway.md), el
+  [procedimiento para adoptar versiones corregidas](../runbooks/adoptar-versiones-corregidas.md) y el
+  [reporte](../task-reports/TASK-033-report.md).
 - Estado: [STATUS](../project-management/STATUS.md), [ROADMAP](../project-management/ROADMAP.md) y
   [STAGE-10](../stages/STAGE-10-cloud-deployment.md).
 - Límite de 4 MiB: [contratos de API](../architecture/api-contracts.md),
@@ -252,8 +259,10 @@ Además de los documentos de §13:
 | infra | `scripts/laboratorio/{inventario,laboratorio,verificacion}.py` | Modificados |
 | infra | `scripts/lambda_gate/{gate,plan}.py` | Modificados |
 | infra | `scripts/lambda_gate/{actualizacion,api}.py` | Creados |
-| infra | `tests/laboratorio/test_frontera_de_la_api.py`, tres archivos de pruebas en `tests/lambda_gate/` y un plan de ejemplo | Creados |
+| infra | `scripts/lambda_gate/cotejo.py` | Creado. Solo lee AWS, y se ejecuta al preparar el despliegue. CI ejecuta sus pruebas, no el comando |
+| infra | `tests/laboratorio/test_frontera_de_la_api.py`, cuatro archivos de pruebas en `tests/lambda_gate/` y un plan de ejemplo | Creados |
 | infra | `tests/laboratorio/{drift_observado,test_drift_del_destino,test_separacion_api,test_topologia_de_roots}.py` | Modificados |
+| infra | `scripts/security/versiones_corregidas.py` y sus pruebas en `tests/security/` | Creados. CI ejecuta las pruebas, que no usan la red, pero no el comando |
 | backend | `app/modules/media/domain/validacion.py`, `app/shared/security/http.py` | Modificados: 4 MiB |
 | backend | `app/lambda_handler.py`, `app/modules/media/application/administracion.py`, `tests/eventos_lambda.py` | Modificados: solo comentarios |
 | backend | `tests/integration/test_acceso_detras_de_api_gateway.py` | Creado |
@@ -269,13 +278,13 @@ comprobaciones con defectos introducidos están en el
 
 | Prueba | Resultado |
 | --- | --- |
-| Terraform de la API, con provider simulado | **19 aprobadas** |
-| Gate | **68 aprobadas**. Con los informes reales de vulnerabilidades, las dos fases bloquean |
-| Laboratorio | **382 aprobadas** |
+| Terraform de la API, con provider simulado | **20 aprobadas** |
+| Gate | **73 aprobadas**. Con los informes reales de vulnerabilidades, las dos fases bloquean |
+| Laboratorio | **383 aprobadas** en Linux |
 | Ciclo completo en Floci | **Terminado con código 0** |
-| Runbook contra Floci | **20 de 20 bloques** ejecutados |
+| Runbook | **26 de 26 bloques** ejecutados: 22 contra Floci y 4 aparte ([runbook §10](../runbooks/task033-api-gateway.md#10-qué-se-ha-probado-y-dónde)) |
 | Backend, suite completa | **2044 aprobadas** |
-| Frontend, suite completa | **715 aprobadas** |
+| Frontend, suite completa | **716 aprobadas** |
 | Pasos de CI reproducidos en local | **Pasan todos** en los tres repositorios |
 
 **Fase 1, 2026-12-27.** En local, sobre una copia de `main` del backend y con PostgreSQL efímeros
@@ -303,8 +312,8 @@ Los de la fase 2 están en el
   de acceso está en `api_http`.
 - **La alarma de conexiones de RDS no puede activarse.** Su umbral es 100 y el máximo real es 79.
   Ya está asignada a Task040.
-- **STATUS cuenta 5 decisiones abiertas e incluye D-12**, que se resolvió con Task032. El registro
-  de [decisiones](../architecture/open-decisions.md) indica 4. No se corrigió: queda por decidir.
+- **STATUS contaba 5 decisiones abiertas e incluía D-12**, que se resolvió con Task032. Desde el
+  2026-12-28 indica 4, como el registro de [decisiones](../architecture/open-decisions.md).
 
 ## 17. Pasos de validación para el usuario
 
@@ -316,13 +325,16 @@ tarea. Para validar esta fase:
    comandos para cerrar la API.
 2. Revisar los commits de la rama en los tres repositorios.
 3. Repetir los comandos de §9.
-4. En el entorno local, reconstruido con estas ramas, subir una imagen de más de 4 MiB desde el
-   panel y comprobar el aviso.
+4. En el entorno local, con las imágenes del backend y del frontend construidas desde estas ramas,
+   subir una imagen de más de 4 MiB desde el panel y comprobar el aviso. Los contenedores se
+   actualizan con `docker compose up -d --no-deps backend frontend`: sin `--no-deps`, Compose intenta
+   recrear también PostgreSQL.
 
 ## 18. Deuda técnica pendiente
 
-- Las actualizaciones de Terraform, del provider y de Pillow, que bloquean la fase 3, siguen en su
-  [mantenimiento](../architecture/s09-aceptaciones-temporales.md).
+- Las actualizaciones de Terraform, del provider y de Pillow, que bloquean la fase 3. El 2026-12-28
+  ninguna estaba publicada. Se harán en ramas de mantenimiento, con este
+  [procedimiento](../runbooks/adoptar-versiones-corregidas.md).
 - El aviso por correo que exige Task034, con su propuesta y su costo en el
   [diseño §6.1](../architecture/task033-api-gateway-design.md#61-aviso-por-correo-requisito-de-task034).
 - El [runbook de retirada](../runbooks/deployment-destroy.md) conserva instrucciones de cuando el

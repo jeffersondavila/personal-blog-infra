@@ -18,7 +18,7 @@ Si falta una, no se prepara ni siquiera el plan.
 | 1 | Terraform oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2 o posteriores | Trivy sobre el binario oficial: cero HIGH o CRITICAL con corrección |
 | 2 | Provider de AWS oficial con Go 1.27.5 y `x/net` 0.64.0 o posteriores | Igual |
 | 3 | Pillow 13.1.0 en el lock del backend y un ZIP nuevo, construido dos veces con el mismo resultado | `pip-audit` sin hallazgos y verificación del paquete |
-| 4 | Las versiones nuevas de Terraform y del provider ya están en `main`, en todos los roots, y el CI pasó | `versions.tf`, `.terraform.lock.hcl` y `scripts/laboratorio/herramientas.py` |
+| 4 | Las tres versiones nuevas ya están en `main`, las ramas de Task033 integran ese `main` y el CI pasó | [Procedimiento de adopción](adoptar-versiones-corregidas.md) completo |
 | 5 | Base de vulnerabilidades de Trivy vigente ese día | El gate lo exige con `--revision` |
 | 6 | La cuenta sigue activa. El plan gratuito termina el 2027-03-15 (**R-47**) | `aws freetier get-account-plan-state --region us-east-1` |
 | 7 | Autorización expresa del usuario para cada plan y, después, para cada apply | Por escrito, con el SHA-256 del plan |
@@ -47,16 +47,17 @@ lo exige: lee el state de la aplicación y comprueba que la función ya ejecuta 
 ### 3.1 Consola
 
 Sesión federada de `PersonalBlogAdministrator` renovada con
-`aws login --profile personal-blog --region us-east-2`. La carpeta privada está fuera de Git y
-solo tienen acceso su propietario y `SYSTEM`.
+`aws login --profile personal-blog --region us-east-2`. La carpeta privada está fuera de Git, junto a
+la de Task032, y hereda sus permisos: solo tienen acceso su propietario y `SYSTEM`.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Infra     = 'C:\Users\jeffe\Downloads\Blog_Personal\personal-blog-infra'
 $Backend   = 'C:\Users\jeffe\Downloads\Blog_Personal\personal-blog-backend'
-$Privado   = Join-Path $env:LOCALAPPDATA 'PersonalBlog\application\task033'
-$Evidencia = Join-Path $Privado 'evidencias'
-$Terraform = '<ruta del terraform.exe oficial ya verificado>'
+$Custodia  = Join-Path $env:LOCALAPPDATA 'PersonalBlog\bootstrap\terraform-state'
+$Task032   = "$Custodia\task032-h0322-20261201\ejecucion-i18\aplicacion"
+$Privado   = "$Custodia\task033"
+$Evidencia = "$Privado\evidencias"
 $env:TF_WORKSPACE = 'default'
 $env:TF_IN_AUTOMATION = '1'
 $env:CHECKPOINT_DISABLE = '1'
@@ -64,47 +65,102 @@ $env:AWS_PROFILE = 'personal-blog'
 $env:AWS_REGION = 'us-east-2'
 $env:AWS_EC2_METADATA_DISABLED = 'true'
 $env:AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = 'true'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONPATH = $Infra
 New-Item -ItemType Directory -Force $Evidencia, "$Privado\actualizacion-lambda", "$Privado\api" | Out-Null
+Set-Location $Infra
 
+$Terraform = [string]((python -B scripts/laboratorio/laboratorio.py --modo local herramientas) -match '^binario: ') -replace '^binario: '
+& $Terraform version
+(Get-Acl $Privado).Access.IdentityReference.Value
 aws sts get-caller-identity
 ```
 
-Resultado esperado: la cuenta del proyecto y una sesión de `PersonalBlogAdministrator`.
+Resultado esperado: la versión adoptada de Terraform, cuyo SHA-256 comprueba el laboratorio; `SYSTEM` y
+el usuario, nadie más; y la cuenta del proyecto con una sesión de `PersonalBlogAdministrator`.
 
 ### 3.2 Backends
 
-Cada root usa su propia carpeta de datos y su propio archivo privado de backend, según
-[`backend-s3.tfbackend.example`](../../terraform-api/backend-s3.tfbackend.example). La clave de
-`terraform-api` es `application/api/terraform.tfstate`. La del root `terraform` no quedó escrita
-en Task032: se lee en el bucket de state y se anota en el expediente.
+Cada root usa su propia carpeta de datos y su propio archivo privado de backend. El de la Lambda es el
+de Task032. El de la API es igual, con otra clave: `application/api/terraform.tfstate`. A los dos se les
+añade la cuenta esperada.
 
 ```powershell
-aws s3 ls s3://<bucket de state>/application/ --recursive
+$Cuenta = (Get-Content -Raw "$Task032\prod.tfvars.json" | ConvertFrom-Json).cuenta_esperada
+$Lineas = @(Get-Content "$Task032\remote.tfbackend") + "allowed_account_ids = [`"$Cuenta`"]"
+[IO.File]::WriteAllLines("$Privado\terraform.tfbackend", $Lineas)
+[IO.File]::WriteAllLines("$Privado\terraform-api.tfbackend", $Lineas.Replace('application/lambda/', 'application/api/'))
+Select-String '^key' "$Privado\terraform*.tfbackend" | ForEach-Object Line
 
 foreach ($Root in 'terraform', 'terraform-api') {
   [IO.File]::WriteAllText("$Infra\$Root\backend.generado.tf", "terraform {`n  backend `"s3`" {}`n}`n")
   $env:TF_DATA_DIR = "$Privado\datos-$Root"
   & $Terraform "-chdir=$Infra\$Root" init -reconfigure -input=false -lockfile=readonly "-backend-config=$Privado\$Root.tfbackend"
+  & $Terraform "-chdir=$Infra\$Root" state list
 }
 ```
+
+Resultado esperado de `state list`: en `terraform`, una lectura `data.` y los cuatro recursos de la
+Lambda; en `terraform-api`, `No state file was found!`. **Si `terraform` sale vacío, el backend no es el
+correcto y no se sigue.**
 
 `-reconfigure` no migra nada: el state del laboratorio pertenece a otro destino. Antes de operar
 con un root hay que volver a fijar `TF_DATA_DIR`.
 
 ### 3.3 Evidencias
 
-Los 10 archivos de la carpeta `$Evidencia`, con estos nombres exactos:
+El gate lee 10 archivos de `$Evidencia`, con estos nombres exactos:
 
 | Archivo | Qué es |
 | --- | --- |
-| `personal-blog-backend-lambda.zip`, `personal-blog-backend-lambda.zip.sha256`, `manifiesto.json` | El paquete aprobado, tal como lo genera `empaquetar_lambda.py construir` |
+| `personal-blog-backend-lambda.zip`, `personal-blog-backend-lambda.zip.sha256`, `manifiesto.json` | El paquete que se va a desplegar |
 | `reproducido.zip` | El mismo paquete, construido por segunda vez desde cero |
 | `pip-audit.json` | Auditoría de `requirements.lock` |
-| `terraform_<versión>_linux_amd64.zip`, `terraform-provider-aws_<versión>_linux_amd64.zip` | Descargas oficiales, con firma y SHA-256 comprobados |
-| `trivy-zip.json`, `trivy-terraform.json`, `trivy-provider.json` | Informes de Trivy del ZIP extraído y de los dos binarios |
+| `terraform_<versión>_linux_amd64.zip`, `terraform-provider-aws_<versión>_linux_amd64.zip` | Descargas oficiales. El gate exige el SHA-256 fijado al adoptarlas |
+| `trivy-zip.json`, `trivy-terraform.json`, `trivy-provider.json` | Informes de Trivy del paquete extraído y de los dos binarios |
 
-El índice `evidencias.json` une esos archivos con las fuentes exactas de los dos repositorios.
-Se genera desde la raíz de infra, con los dos repositorios limpios y en el commit que se despliega:
+Se generan con los dos repositorios limpios y en el commit que se despliega:
+
+```powershell
+# Paquete, construido dos veces
+Set-Location $Backend
+foreach ($Copia in 'A', 'B') { python scripts/empaquetar_lambda.py construir --destino "$Privado\paquete\$Copia" }
+python scripts/empaquetar_lambda.py comparar "$Privado\paquete\A" "$Privado\paquete\B"
+$Zip = 'personal-blog-backend-lambda.zip'
+Copy-Item "$Privado\paquete\A\$Zip", "$Privado\paquete\A\$Zip.sha256", "$Privado\paquete\A\manifiesto.json" $Evidencia
+Copy-Item "$Privado\paquete\B\$Zip" "$Evidencia\reproducido.zip"
+
+# Dependencias
+python -m venv "$Privado\auditor"
+& "$Privado\auditor\Scripts\python.exe" -m pip install --quiet pip-audit==2.10.1
+& "$Privado\auditor\Scripts\pip-audit.exe" --strict --disable-pip --requirement requirements.lock --format json --output "$Evidencia\pip-audit.json"
+
+# Binarios oficiales
+Set-Location $Infra
+$TfZip, $AwsZip, $Tf, $Aws = python -B -c "from scripts.lambda_gate import gate; print(gate.TF_ZIP, gate.AWS_ZIP, gate.TF, gate.AWS, sep='\n')"
+curl.exe -fsSL -o "$Evidencia\$TfZip" "https://releases.hashicorp.com/terraform/$Tf/$TfZip"
+curl.exe -fsSL -o "$Evidencia\$AwsZip" "https://releases.hashicorp.com/terraform-provider-aws/$Aws/$AwsZip"
+```
+
+`comparar` debe decir que los dos paquetes son idénticos y `pip-audit`,
+`No known vulnerabilities found`. Después, los tres escaneos con la base de Trivy de ese día:
+
+```powershell
+$Escaneo = "$Privado\escaneo"
+$Sujetos = [ordered]@{ zip = $Zip; terraform = $TfZip; provider = $AwsZip }
+foreach ($Sujeto in $Sujetos.Keys) {
+  if (Test-Path "$Escaneo\$Sujeto") { Remove-Item -Recurse -Force "$Escaneo\$Sujeto" }
+  New-Item -ItemType Directory -Force "$Escaneo\$Sujeto" | Out-Null
+  & "$env:SystemRoot\System32\tar.exe" -xf "$Evidencia\$($Sujetos[$Sujeto])" -C "$Escaneo\$Sujeto"
+  docker run --rm --mount "type=bind,source=$Escaneo,target=/escaneo" --mount "type=bind,source=$Evidencia,target=/evidencias" `
+    aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969 --cache-dir /escaneo/trivy --quiet rootfs `
+    --scanners vuln --severity LOW,MEDIUM,HIGH,CRITICAL --format json --output "/evidencias/trivy-$Sujeto.json" "/escaneo/$Sujeto"
+}
+$Vence = (Get-Content -Raw "$Escaneo\trivy\db\metadata.json" | ConvertFrom-Json).NextUpdate
+$Vence
+```
+
+El índice `evidencias.json` une esos archivos con las fuentes exactas de los dos repositorios:
 
 ```powershell
 @'
@@ -122,26 +178,52 @@ sujetos = {"zip": gate.sha(carpeta / gate.ZIP), "terraform": gate.bin_sha(carpet
 print(gate.sha(carpeta / "evidencias.json"))
 '@ | Set-Content -Encoding ascii "$Privado\sellar_evidencias.py"
 
-Set-Location $Infra
-$env:PYTHONPATH = $Infra
-python -B "$Privado\sellar_evidencias.py" $Backend $Evidencia '<NextUpdate de metadata.json de la base de Trivy>'
+python -B "$Privado\sellar_evidencias.py" $Backend $Evidencia $Vence
 ```
 
 La salida es el SHA-256 del índice. Se anota: el gate lo pide con `--sha256-revisado`.
 
-### 3.4 Contrato
+### 3.4 Contrato y variables
 
-`contrato.json` es el de Task032, con las lecturas de AWS repetidas ese día y dos campos nuevos:
+El contrato y las variables de la Lambda salen de los de Task032. Las variables de la API, de
+[la plantilla](../../terraform-api/entornos/produccion/produccion.tfvars.example), con la cuenta real.
 
-| Campo | Valor |
-| --- | --- |
-| `zip_anterior_sha256` | El ZIP desplegado hoy: `9236ed80f82c4010188d728bfa0ca3937321c581e692546ba85453994587e810` |
-| `origenes_del_panel` | `[]`. Los orígenes reales llegan con Task034 o Task035 |
+```powershell
+@'
+import json, sys
+from pathlib import Path
+origen, privado, evidencias = (Path(p) for p in sys.argv[1:])
+def leer(nombre): return json.loads((origen / nombre).read_text(encoding="utf-8-sig"))
+def escribir(nombre, datos): (privado / nombre).write_text(json.dumps(datos, indent=1), encoding="utf-8")
+escribir("contrato.json", {**leer("reparacion-iam/revision/contrato.json"), "origenes_del_panel": [],
+    "zip_anterior_sha256": "9236ed80f82c4010188d728bfa0ca3937321c581e692546ba85453994587e810"})
+variables = leer("prod.tfvars.json")
+variables["lambda_zip_path"] = (evidencias / "personal-blog-backend-lambda.zip").as_posix()
+variables["variables_de_la_aplicacion"]["BLOG_TRUSTED_PROXY_HOP_COUNT"] = "0"
+escribir("lambda.tfvars.json", variables)
+'@ | Set-Content -Encoding ascii "$Privado\preparar_entradas.py"
 
-Los orígenes solo se admiten como `https://` y sin ruta ni puerto. Lo que declare este campo debe
-coincidir con `BLOG_ADMIN_ALLOWED_ORIGINS`.
+python -B "$Privado\preparar_entradas.py" $Task032 $Privado $Evidencia
+$Plantilla = [IO.File]::ReadAllText("$Infra\terraform-api\entornos\produccion\produccion.tfvars.example")
+[IO.File]::WriteAllText("$Privado\api.tfvars", $Plantilla.Replace('REPLACE_WITH_VERIFIED_ACCOUNT', $Cuenta))
+```
 
-### 3.5 Revisar un plan con el gate
+Los dos campos nuevos del contrato son el ZIP desplegado hoy y los orígenes del panel. Esa lista queda
+vacía hasta Task034 o Task035. Solo admite `https://`, sin ruta ni puerto, y debe coincidir con
+`BLOG_ADMIN_ALLOWED_ORIGINS`.
+
+El contrato describe la red, la base de datos y las claves como estaban en Task032. Este comando de
+solo lectura comprueba que siguen igual:
+
+```powershell
+python -B -m scripts.lambda_gate.cotejo "$Privado\contrato.json"
+```
+
+Resultado esperado: `El contrato coincide con AWS`. Si nombra un campo distinto, no se corrige el
+contrato para que coincida: antes se averigua quién lo cambió y por qué. `Sin cotejar` significa que no
+pudo leer AWS, y tampoco se sigue.
+
+### 3.5 Pasar el gate, antes y después de cada plan
 
 Los pasos 4 y 5 usan estas dos funciones. La primera une el plan, el state y el contrato con el
 ZIP aprobado. La segunda ejecuta el gate en Linux, sin red y con el código montado en solo
@@ -161,8 +243,6 @@ nombres = ["contrato.json", "estado.tfstate", "plan.tfplan"] + (["aplicacion.tfs
     "fase": fase, "zip_sha256": gate.sha(evidencias / gate.ZIP), "archivos": {n: gate.sha(carpeta / n) for n in nombres},
 }, indent=1), encoding="utf-8")
 '@ | Set-Content -Encoding ascii "$Privado\sellar_revision.py"
-  Set-Location $Infra
-  $env:PYTHONPATH = $Infra
   python -B "$Privado\sellar_revision.py" $Carpeta $Evidencia $Fase
   Get-FileHash -Algorithm SHA256 "$Carpeta\plan.tfplan", "$Carpeta\revision.json" | Format-List Path, Hash
 }
@@ -172,46 +252,58 @@ function Invoke-Gate([string]$Fase) {
     '--mount'; "type=bind,source=$Infra\$Carpeta,target=/infra/$Carpeta,readonly"
   }
   $HuellaEvidencias = (Get-FileHash -Algorithm SHA256 "$Evidencia\evidencias.json").Hash.ToLower()
-  $HuellaRevision = (Get-FileHash -Algorithm SHA256 "$Privado\$Fase\revision.json").Hash.ToLower()
+  $Alcance = @('--preplan')
+  if ($Fase) {
+    $HuellaRevision = (Get-FileHash -Algorithm SHA256 "$Privado\$Fase\revision.json").Hash.ToLower()
+    $Montajes += '--mount', "type=bind,source=$Privado\$Fase,target=/revision,readonly"
+    $Alcance = '--fase', $Fase, '--revision', '/revision', '--sha256-revision', $HuellaRevision
+  }
   docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true `
     --tmpfs /tmp:rw,exec,nosuid,nodev,size=1300m --workdir /infra @Montajes `
     --mount "type=bind,source=$Backend,target=/backend,readonly" `
     --mount "type=bind,source=$Evidencia,target=/evidencias,readonly" `
-    --mount "type=bind,source=$Privado\$Fase,target=/revision,readonly" `
     python:3.12.14-slim python -B -m scripts.lambda_gate.gate /evidencias --backend /backend `
-    --sha256-revisado $HuellaEvidencias --fase $Fase --revision /revision --sha256-revision $HuellaRevision
+    --sha256-revisado $HuellaEvidencias @Alcance
 }
 ```
 
-Resultado esperado de `Invoke-Gate`:
+**Antes de cada plan, sin fase.** Revisa solo las evidencias: exige cero hallazgos y una base de
+Trivy vigente. Se hace en §4 y otra vez en §5, porque la base vence cada día.
 
-```text
-Guardas del plan guardado y estado exactos aprobadas para <fase>.
-La autorización de plan real corresponde a una revisión humana separada.
+```powershell
+Invoke-Gate
 ```
 
+**Después de cada plan, con su fase.** Revisa además el plan guardado y el state.
+
+La primera línea de la salida depende del modo. Tarda hasta tres minutos.
+
+| Modo | Resultado esperado |
+| --- | --- |
+| Sin fase | `Identidades y auditorías del expediente offline aprobadas en las fechas registradas.` |
+| Con fase | `Guardas del plan guardado y estado exactos aprobadas para <fase>.` |
+
 Cualquier otra salida es un bloqueo, con su código entre paréntesis. No se corrige el expediente
-para que pase: se investiga la causa ([§9](#9-si-algo-falla)). Tarda unos tres minutos.
+para que pase: se investiga la causa ([§9](#9-si-algo-falla)).
 
 ## 4. Actualizar la Lambda
 
-**Plan.** `lambda.tfvars` es el archivo privado de Task032 con tres cambios:
+**Evidencias.** `Invoke-Gate`, sin fase. Si bloquea, no se prepara el plan.
 
-- `lambda_zip_path` apunta al ZIP nuevo, dentro de `$Evidencia`.
-- `variables_de_la_aplicacion` añade `BLOG_TRUSTED_PROXY_HOP_COUNT = "0"`.
-- `BLOG_ADMIN_ALLOWED_ORIGINS` no se añade mientras `origenes_del_panel` esté vacío.
+**Plan.** `lambda.tfvars.json`, que preparó §3.4, tiene dos cambios respecto a Task032: apunta al ZIP
+nuevo y añade `BLOG_TRUSTED_PROXY_HOP_COUNT = "0"`.
 
 ```powershell
 $env:TF_DATA_DIR = "$Privado\datos-terraform"
 $Fase = "$Privado\actualizacion-lambda"
-& $Terraform "-chdir=$Infra\terraform" plan -input=false -lock-timeout=30s "-var-file=$Privado\lambda.tfvars" "-out=$Fase\plan.tfplan"
+& $Terraform "-chdir=$Infra\terraform" plan -input=false -lock-timeout=30s "-var-file=$Privado\lambda.tfvars.json" "-out=$Fase\plan.tfplan"
 cmd /c "`"$Terraform`" -chdir=`"$Infra\terraform`" state pull > `"$Fase\estado.tfstate`""
 ```
 
 El plan debe terminar en `0 to add, 1 to change, 0 to destroy`. Se usa `cmd` porque
 PowerShell 5.1 guardaría el state en UTF-16.
 
-**Gate.**
+**Gate del plan.**
 
 ```powershell
 New-Revision 'actualizacion-lambda'
@@ -229,6 +321,11 @@ sube el archivo que encuentre en ese momento.
 (Get-FileHash -Algorithm SHA256 "$Evidencia\personal-blog-backend-lambda.zip").Hash.ToLower()
 & $Terraform "-chdir=$Infra\terraform" apply -input=false -lock-timeout=30s "$Fase\plan.tfplan"
 ```
+
+Si el apply falla, no se repite ni se sigue con la API. Terraform cambia primero las variables y
+después el código, en dos llamadas, así que la función puede quedar con las variables nuevas y el
+código anterior. Se lee con el primer comando de la comprobación. Corregirlo exige otro plan, con su
+gate y su autorización.
 
 **Comprobación.**
 
@@ -257,10 +354,10 @@ Si `/ready` no responde 200, no se sigue con la API.
 
 ## 5. Crear la API
 
-**Plan.** `api.tfvars` sale de
-[la plantilla](../../terraform-api/entornos/produccion/produccion.tfvars.example), con la cuenta
-real. Los otros tres valores llegan de las salidas de la Lambda, en un archivo JSON. No se pasan con
-`-var`: Terraform guardaría el tiempo máximo como texto y el gate bloquearía el plan.
+**Evidencias.** Otra vez `Invoke-Gate`, sin fase.
+
+**Plan.** Además de `api.tfvars`, hacen falta tres salidas de la Lambda, en un archivo JSON. No se
+pasan con `-var`: Terraform guardaría el tiempo máximo como texto y el gate bloquearía el plan.
 
 ```powershell
 $env:TF_DATA_DIR = "$Privado\datos-terraform"
@@ -382,6 +479,22 @@ curl.exe -s -w "%{url} %{http_code}`n" --parallel --parallel-immediate --paralle
 La prueba completa de R-46, con once accesos fallidos que rotan una cabecera falsificada, necesita
 las tablas de Task036. Hasta entonces el login, el perfil y el sitemap responden 500.
 
+**Costo.** Uno o dos días después, porque AWS tarda en facturar. Se leen el presupuesto, que no
+descuenta los créditos, y las peticiones de los últimos siete días. No se usa la API de Cost
+Explorer, que se cobra.
+
+```powershell
+$Cuenta = aws sts get-caller-identity --query Account --output text
+aws budgets describe-budgets --account-id $Cuenta --query "Budgets[].{Nombre:BudgetName,Gastado:CalculatedSpend.ActualSpend.Amount,Previsto:CalculatedSpend.ForecastedSpend.Amount}"
+$Desde = (Get-Date).ToUniversalTime().AddDays(-7).ToString('yyyy-MM-ddT00:00:00Z')
+$Hasta = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+aws cloudwatch get-metric-statistics --namespace AWS/ApiGateway --metric-name Count --dimensions "Name=ApiId,Value=$Id" --start-time $Desde --end-time $Hasta --period 86400 --statistics Sum --query "Datapoints[].{Dia:Timestamp,Peticiones:Sum}"
+```
+
+`Previsto` se compara con **USD 32.51**: los 33.51 del
+[diseño §10](../architecture/task033-api-gateway-design.md#10-costo) menos 1.00 del dominio, que no
+se paga en AWS. Si lo supera, la causa se explica antes de volver a abrir la API.
+
 Al activar el registro, AWS crea por su cuenta la política `AWSLogDeliveryWrite20150319` en
 CloudWatch Logs. Terraform no la administra. Se anota su existencia:
 `aws logs describe-resource-policies --query "resourcePolicies[].policyName"`.
@@ -391,12 +504,17 @@ CloudWatch Logs. Terraform no la administra. Se anota su existencia:
 Tres comandos. No tocan la Lambda ni los datos, y no necesitan Terraform ni el gate. Hace falta la
 orden del usuario en ese momento.
 
-Si no se conoce el identificador:
+En una consola nueva, o si no se conoce el identificador:
 
 ```powershell
+$env:AWS_PROFILE = 'personal-blog'
+aws sts get-caller-identity --query Arn --output text
 $Id = aws apigatewayv2 get-apis --region us-east-2 --query "Items[?Name=='blog-prod-api'].ApiId" --output text
 $Api = "https://$Id.execute-api.us-east-2.amazonaws.com"
 ```
+
+Si la segunda línea da un error de credenciales, se renueva la sesión con
+`aws login --profile personal-blog --region us-east-2` y se repite el bloque.
 
 **Cerrar:**
 
@@ -452,6 +570,10 @@ Task033 no crea ninguna identidad nueva.
 }
 ```
 
+Buscar el identificador por su nombre exige además `apigateway:GET` sobre
+`arn:aws:apigateway:us-east-2::/apis`, que permite ver la lista de todas las API de la región. Es
+más simple dejar anotado el identificador al crear la API.
+
 La condición rechaza las peticiones que no toquen el cierre. No impide que una misma petición
 cambie además otro dato de la API. Está escrita según la referencia de AWS y sin probar: Floci no
 evalúa IAM.
@@ -471,7 +593,7 @@ comprobado el aviso por correo de las dos alarmas
 
 **Retirar la API. Destructivo: borra la API, su dirección, el registro de acceso y las alarmas.**
 Exige autorización con el plan delante. El gate no tiene una fase para esto: la revisión es
-humana.
+humana. En una consola nueva se repiten antes §3.1, §3.2 y la línea de `$Variables` de §5.
 
 ```powershell
 aws logs filter-log-events --log-group-name /aws/apigateway/blog-prod-api --output json | Set-Content -Encoding utf8 "$Privado\registro-de-acceso.json"
@@ -492,7 +614,7 @@ identificador y otra dirección.
 | Código | Significado |
 | --- | --- |
 | `PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS`, `TRIVY_ACCIONABLES` | Hay una vulnerabilidad. No se despliega, aunque S-09 la acepte |
-| `TRIVY_DB_VENCIDA` | Los informes son viejos. Actualizar la base y repetir los tres escaneos |
+| `TRIVY_DB_VENCIDA` | Los informes son viejos. Repetir los dos últimos bloques de §3.3 |
 | `FUENTES`, `ZIP_FUENTES` | El código cambió después de sellar las evidencias o de construir el ZIP |
 | `ACTUALIZACION_REFRESH` | Alguien cambió la Lambda, su rol o su registro fuera de Terraform |
 | `ACTUALIZACION_SOLO_CODIGO_Y_ENTORNO`, `ACTUALIZACION_ACCION_O_DIRECCION` | El plan toca algo más que el ZIP y las variables |
@@ -512,22 +634,25 @@ identificador y otra dirección.
 
 ## 10. Qué se ha probado y dónde
 
-**2026-12-28, contra Floci 2.3.0.** Se extrajeron los bloques PowerShell de este documento y se
-ejecutaron en orden, en Windows, con Terraform 1.17.1 y AWS CLI 2.37.1. Solo cambiaron las rutas,
-los nombres, la cuenta (ficticia) y el tamaño de las ráfagas. Los informes de vulnerabilidades eran
-simulados: con los reales, el gate bloquea.
+**2026-12-28, en Windows, con Terraform 1.17.1, AWS CLI 2.37.1 y Floci 2.3.0.** Los 26 bloques
+PowerShell se extrajeron de este documento y se ejecutaron. Solo cambiaron las rutas, los nombres, la
+cuenta (ficticia) y el tamaño de las ráfagas.
+
+| Bloques | Cómo se probaron |
+| --- | --- |
+| Los dos primeros de §3.3: paquete, auditoría, descargas y escaneos | De verdad, sin AWS. Los dos paquetes son idénticos. Con esos informes, el gate bloquea |
+| Otros 22 | En orden, contra Floci y desde la Lambda desplegada hoy. Los informes se cambiaron por otros sin hallazgos: con los reales no se puede seguir |
+| §3.4: comparar el contrato con AWS | Con las respuestas de AWS que guardó Task032: ninguna diferencia. Con dos cambios introducidos, nombra esos dos campos. Contra Floci, que no tiene esa red, no da el contrato por bueno |
+| §6: costo | Contra un servidor local con respuestas simuladas |
 
 | Parte | Resultado en Floci | Qué falta comprobar en AWS |
 | --- | --- | --- |
-| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows | Sesión, bucket y evidencias reales |
+| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows | Sesión, bucket, contrato y evidencias sin hallazgos |
 | §4 Lambda | 0 altas, 1 cambio, 0 bajas. `/health` 200. `/ready` 503, porque el emulador no tiene base de datos | `/ready` 200 y segundo plan con código 0 |
 | §5 API | 11 altas. Drift igual al de la tabla. El segundo plan da código 2 por `ip_address_type`, que Floci no devuelve | Segundo plan con código 0 |
-| §6 Validación | Rutas publicadas y cerradas, límites, permiso y alarmas como en la tabla | 429, registro de acceso, permiso efectivo, TLS y las cuatro preguntas |
+| §6 Validación | Rutas publicadas y cerradas, límites, permiso y alarmas como en la tabla | 429, registro de acceso, permiso efectivo, TLS, costo y las cuatro preguntas |
 | §7 Cierre | Cerrada: `true` y 404. Reabierta: `false` y 200 | Tiempo que tarda y código exacto. Permiso IAM mínimo |
 | §8 Retirada | 0 altas, 0 cambios, 11 bajas. Lambda y su registro intactos | Contenido del registro exportado |
 
 En Floci no se lanzaron las ráfagas completas. No aplica los límites y abre un contenedor por cada
 petición simultánea, así que 20 peticiones agotan la memoria del equipo.
-
-El ensayo corrigió dos pasos: las salidas de la Lambda se entregan en un archivo JSON, porque con
-`-var` el gate bloqueaba el plan, y la segunda ráfaga de §6 descarta la salida de las dos rutas.

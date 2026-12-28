@@ -2,8 +2,10 @@
 
 **2026-12-28 (America/Guatemala) — Task033 En progreso, fase offline terminada.**
 La API, el gate, el runbook y el límite de imágenes de 4 MiB están probados sin AWS.
-Falta la fase 3, el despliegue, bloqueada y sin autorizar. Avance sin cambios: **32/41**,
-ETAPA 10 **3/7**. [Reporte](../task-reports/TASK-033-report.md) ·
+Falta la fase 3, el despliegue, bloqueada y sin autorizar. Espera versiones oficiales
+corregidas de Pillow, Terraform y el provider de AWS
+([cómo adoptarlas](../runbooks/adoptar-versiones-corregidas.md)). Avance sin cambios:
+**32/41**, ETAPA 10 **3/7**. [Reporte](../task-reports/TASK-033-report.md) ·
 [Runbook](../runbooks/task033-api-gateway.md).
 
 **2026-12-27 (America/Guatemala) — Task033 En progreso, implementación offline.**

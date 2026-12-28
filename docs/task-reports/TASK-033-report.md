@@ -1,7 +1,8 @@
 # TASK-033 — Reporte de API Gateway, fases 1 y 2
 
 **2026-12-28 (America/Guatemala). Task033 sigue En progreso.** El diseño está aprobado y la
-implementación offline, terminada. **Nada se ha desplegado:** no hubo plan ni apply contra AWS y la
+implementación offline, terminada y revisada: 8 de los 13 criterios están cumplidos y 5 dependen de
+AWS ([§10](#10-revisión-final)). **Nada se ha desplegado:** no hubo plan ni apply contra AWS y la
 Lambda publicada no ha cambiado. La fase 3 sigue bloqueada por las
 [condiciones del runbook](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada).
 
@@ -16,7 +17,9 @@ Lambda publicada no ha cambiado. La fase 3 sigue bloqueada por las
 | infra | El módulo `api_http` crea las cuatro rutas, los límites, el registro de acceso y las dos alarmas |
 | infra | El laboratorio comprueba qué rutas llegan al backend y ensaya el cierre y la reapertura |
 | infra | El gate tiene dos fases nuevas: `actualizacion-lambda` y `api` |
+| infra | Un comando de solo lectura compara con AWS el contrato en el que confía el gate |
 | infra | Runbook de despliegue, validación y reversión |
+| infra | Procedimiento para adoptar las versiones corregidas que exige el gate, y un comando local que avisa cuando salen |
 | backend | Imágenes de 4 MiB como máximo. Pruebas de R-46 y del login codificado |
 | frontend | El panel avisa antes de enviar una imagen mayor de 4 MiB y explica qué hacer |
 
@@ -26,15 +29,15 @@ hay pruebas que lo fijan.
 ## 2. Evidencia test-first
 
 Las pruebas se escribieron antes que la implementación, se ejecutaron y fallaron por la razón
-esperada. Hay dos excepciones, explicadas debajo de la tabla.
+esperada. Hay tres excepciones, explicadas debajo de la tabla.
 
 | Pieza | Fallo inicial (RED) | Después (GREEN) | ¿Detecta un defecto? |
 | --- | --- | --- | --- |
-| Módulo y root de la API | Faltan las rutas, los límites y sus variables | 19 pruebas de Terraform | 9 de 9 defectos introducidos |
-| Laboratorio | 32 fallos: no existen las comprobaciones de rutas, cierre y restos | 380 pruebas en Windows y 382 en Linux | — |
-| Gate | 38 fallos: `--fase` no admite las fases nuevas y las huellas no incluyen la API | 68 pruebas: 52 nuevas y las 16 anteriores, sin cambios | 105 de 105 condiciones |
+| Módulo y root de la API | Faltan las rutas, los límites y sus variables | 20 pruebas de Terraform | 10 de 10 defectos introducidos |
+| Laboratorio | 32 fallos: no existen las comprobaciones de rutas, cierre y restos | 381 pruebas en Windows y 383 en Linux | — |
+| Gate | 38 fallos: `--fase` no admite las fases nuevas y las huellas no incluyen la API | 73 pruebas: 57 nuevas y las 16 anteriores, sin cambios | 105 de 105 condiciones |
 | Backend, 4 MiB | 2 fallos: el límite era de 5 MiB y el evento no cabía en Lambda | 2044 pruebas en la suite completa. Se omiten 2, que no funcionan en Windows | 8 de 8 defectos introducidos |
-| Frontend, 4 MiB | 4 fallos: el aviso decía 5 MiB y la imagen se enviaba | 715 pruebas en la suite completa | — |
+| Frontend, 4 MiB | 4 fallos: el aviso decía 5 MiB y la imagen se enviaba | 716 pruebas en la suite completa | — |
 
 «¿Detecta un defecto?» significa que se estropeó el código a propósito, en una copia, y se comprobó
 que alguna prueba fallaba.
@@ -45,6 +48,10 @@ que alguna prueba fallaba.
   pasada, 15 no las vigilaba ninguna prueba. Se ampliaron y se repitió hasta detectar las 105.
 - **Excepción 2, R-46 y login codificado.** Pasaron desde el principio, porque el comportamiento ya
   era correcto. Su valor se demostró introduciendo defectos.
+- **Excepción 3, revisión final.** Las dos pruebas de Terraform y del laboratorio añadidas en
+  [§10](#10-revisión-final) también vigilan algo que ya era correcto, y fallan con el defecto
+  introducido. Los dos comandos nuevos se escribieron a la vez que sus pruebas. Las 20 del de versiones
+  detectan los 24 defectos introducidos, y las 5 del que compara el contrato, los 18.
 
 La fase nueva reutiliza las comprobaciones de `scripts/lambda_gate/plan.py`, que se separaron en
 dos funciones. Con 5778 entradas alteradas, la versión nueva y la de `main` admiten y bloquean
@@ -73,17 +80,21 @@ fase o si el plan cambió después de revisarlo.
 
 ## 4. Ensayo del runbook
 
-Los 20 bloques PowerShell del [runbook](../runbooks/task033-api-gateway.md) se extrajeron del documento
-y se ejecutaron en orden contra Floci, con una cuenta ficticia (`111122223333`) y nombres propios.
-Terminaron bien. El resultado de cada sección está en el
-[runbook §10](../runbooks/task033-api-gateway.md#10-qué-se-ha-probado-y-dónde).
+Los 26 bloques PowerShell del [runbook](../runbooks/task033-api-gateway.md) se extrajeron del documento
+y se ejecutaron el 2026-12-28, ya con las correcciones de [§10.1](#101-qué-se-corrigió). 22 se
+ejecutaron en orden contra Floci, con una cuenta ficticia (`111122223333`) y nombres propios, en dos
+consolas: la segunda repitió §3 y siguió desde §5. Los otros cuatro se probaron aparte. El
+[runbook §10](../runbooks/task033-api-gateway.md#10-qué-se-ha-probado-y-dónde) dice cómo y con qué
+resultado.
 
-- La Lambda se actualizó en el sitio: 0 altas, 1 cambio, 0 bajas.
+- Las evidencias se generaron de verdad: dos paquetes idénticos, auditoría, descargas oficiales y tres
+  escaneos. Con ellas el gate bloquea.
+- La Lambda pasó del ZIP desplegado hoy al de esta rama: 0 altas, 1 cambio, 0 bajas.
 - La API se creó con 11 altas y se retiró con 11 bajas, sin tocar la Lambda.
 - Cerrada, la API devuelve `true` al leer su estado y 404 al visitante. Reabierta, `false` y 200.
 - El state quedó en S3 con lock nativo, y el gate de Linux leyó un plan hecho en Windows.
 
-Los informes de vulnerabilidades del ensayo eran simulados, porque con los reales el gate bloquea.
+Para seguir después del bloqueo, los informes se cambiaron por otros simulados, sin hallazgos.
 
 ## 5. Floci
 
@@ -133,9 +144,9 @@ Task036. La prueba de R-46 en AWS también espera a esas tablas.
 
 | Repositorio | Paso | Resultado |
 | --- | --- | --- |
-| infra | Contratos del gate | 68 pruebas correctas |
-| infra | Siete roots de Terraform: formato, init con el lock en solo lectura, validación y pruebas | 117 pruebas correctas. Los locks no cambian |
-| infra | Pruebas de OIDC, state, datos, laboratorio y seguridad | 63, 12, 726, 382 y 144 correctas. Se omite una de OIDC, propia de Windows |
+| infra | Contratos del gate | 73 pruebas correctas |
+| infra | Siete roots de Terraform: formato, init con el lock en solo lectura, validación y pruebas | 118 pruebas correctas. Los locks no cambian |
+| infra | Pruebas de OIDC, state, datos, laboratorio y seguridad | 63, 12, 726, 383 y 164 correctas. Se omite una de OIDC, propia de Windows |
 | infra | Versiones fijadas, Compose, sintaxis de PowerShell y Python, y ausencia de scripts de shell | Correcto |
 | infra | Secretos en todo el historial | Ninguno |
 | infra | Escaneos de Trivy y gate S-09 | Correcto. 49 hallazgos ya aceptados y ninguno nuevo |
@@ -143,7 +154,7 @@ Task036. La prueba de R-46 en AWS también espera a esas tablas.
 | backend | Migraciones y suite completa | 13 y 2044 pruebas correctas |
 | backend | Auditoría de dependencias y de la imagen | Solo el hallazgo de Pillow, ya aceptado |
 | backend | Artefacto de Lambda: dos construcciones, verificación, ejecución aislada y controles | Correcto. Dos ZIP idénticos, `b3f16353…` |
-| frontend | Instalación, formato, lint, tipos, compilación y pruebas, con Node 22.23.2 | Correcto. 715 pruebas |
+| frontend | Instalación, formato, lint, tipos, compilación y pruebas, con Node 22.23.2 | Correcto. 716 pruebas |
 | frontend | `npm audit` | Correcto. 0 avisos, tras la corrección de §8 |
 
 Las pruebas de infra se ejecutaron en Linux y sin red, sobre un clon limpio de la rama. Los escaneos
@@ -161,8 +172,10 @@ nuevos de backend y frontend tampoco contienen secretos.
   `react-router`; los demás eran herramientas de desarrollo.
   - Se resolvió en un mantenimiento aparte del frontend (PR #13): seis dependencias directas
     actualizadas, con sus transitivas, y cinco errores de lint corregidos. No hubo excepciones.
-  - La rama de Task033 del frontend se reaplicó después sobre ese `main`. Su cambio es el mismo, y los
-    pasos del frontend de §7 se repitieron sobre la base nueva.
+  - La rama de Task033 del frontend se reaplicó después sobre ese `main`, con el mismo cambio.
+  - Un segundo mantenimiento (PR #14) corrigió el icono del sitio y la base de nginx de su imagen
+    local. La rama lo integró con un merge normal. Su base es `b97a007`, y los pasos del frontend de
+    §7 se repitieron sobre ella.
 - **El laboratorio no podía completar un ciclo desde Task032.** Esa tarea no volvió a ejecutarlo después
   de crear el endpoint privado de SSM, y su grupo de seguridad faltaba en dos listas. `destruir` lo
   tomaba por un residuo y se detenía con la base de datos en pie. `ciclo` rechazaba la diferencia que
@@ -183,10 +196,67 @@ nuevos de backend y frontend tampoco contienen secretos.
 
 ## 9. Límites respetados
 
-- La fase 2 se hizo sin push, pull request ni merge, solo con commits locales.
+- La fase 2 se hizo con commits locales. Las ramas se publicaron el 2026-12-28, con autorización del
+  usuario, sin pull request ni merge.
 - Sin plan, apply ni llamadas a la cuenta de AWS. Los planes se hicieron contra Floci, con una
   cuenta ficticia y con el tráfico hacia fuera cortado.
 - S-09, sus aceptaciones, Pillow y las exigencias anteriores del gate no cambian.
 - `.env` no se leyó ni se modificó.
 - Los contenedores, volúmenes y redes del usuario se conservan. Los contenedores se reiniciaron una
-  vez, con el equipo (§8).
+  vez, con el equipo (§8). El del frontend se actualizó el 2026-12-28 por orden del usuario.
+
+## 10. Revisión final
+
+El 2026-12-28 se revisaron otra vez los cambios de las tres ramas, con sus pruebas y documentos. Nada
+contradice el diseño aprobado. El backend y el frontend no necesitaron cambios.
+
+### 10.1 Qué se corrigió
+
+| Dónde | Defecto | Corrección |
+| --- | --- | --- |
+| Pruebas de la API | Ninguna fallaba si se admitía una ráfaga de 0 | Prueba `rafaga_cero` |
+| Pruebas del laboratorio | Ninguna fallaba si el stage dejaba de esperar a sus rutas. AWS rechazaría el límite de una ruta que aún no existe, y Floci no lo muestra | Prueba sobre el código de Terraform |
+| Runbook §3.1 | La carpeta privada elegida también la podían leer otras cuentas del equipo | Otra carpeta, con acceso solo del propietario y de `SYSTEM`, y una comprobación |
+| Runbook §3.2 | No daba el contenido de los archivos de backend ni comprobaba que fueran los correctos | Salen de los de Task032 y se comprueban con `state list` |
+| Runbook §3.3 | Nombraba las diez evidencias sin decir cómo se generan | Comandos exactos |
+| Runbook §3.4 | No decía de dónde sale el contrato del gate ni cómo saber si sigue siendo cierto | Comandos para generarlo y para compararlo con AWS |
+| Runbook §3.5 | El gate solo se ejecutaba después de cada plan, y el criterio 9 lo exige antes | También se ejecuta antes, sin fase, sobre las evidencias |
+| Runbook §4 | Trataba las variables de la Lambda como HCL, y las de Task032 están en JSON. El plan habría fallado | Archivo `lambda.tfvars.json` |
+| Runbook §4 | No decía qué hacer si falla el apply de la Lambda, que hace dos llamadas y puede quedar a medias | Pasos añadidos |
+| Runbook §6 | No decía cómo leer el costo, que exige el criterio 13 | Lectura del presupuesto y de las peticiones |
+| Runbook §7 y §8 | En una consola nueva faltaban la sesión y las variables. Tampoco constaba el permiso para buscar la API por su nombre | Añadidos |
+| Ficha, reporte y STATUS | Base y pruebas del frontend, publicación de las ramas y decisiones abiertas desactualizadas | Actualizados |
+
+### 10.2 Criterios de aceptación
+
+| # | Criterio | Estado | Evidencia |
+| --- | --- | --- | --- |
+| 1 | El usuario aprueba el diseño antes de implementar | **Cumplido** | Aprobado el 2026-12-27 ([diseño §15](../architecture/task033-api-gateway-design.md#15-decisiones-aprobadas)) |
+| 2 | El módulo crea exactamente lo aprobado y rechaza límites omitidos o iguales a 0 | **Cumplido** | 20 pruebas. Detectan 10 de 10 defectos introducidos (§2) |
+| 3 | El laboratorio completa el ciclo sin restos | **Cumplido** | Ciclo desde cero con código 0 y 70 recursos retirados (§5) |
+| 4 | El gate bloquea cada desviación y los hallazgos aceptados en S-09 | **Cumplido** | 73 pruebas y 105 de 105 condiciones (§2). Con los informes reales, bloquea (§3) |
+| 5 | El runbook cubre despliegue, validación y reversión con comandos exactos | **Cumplido** | Sus 26 bloques se han ejecutado sin AWS (§4) |
+| 6 | La matriz de paridad separa lo ensayado en Floci de lo que solo demuestra AWS | **Cumplido** | [Paridad §7](../architecture/aws-local-parity.md#72-evidencia-de-task033--frontera-de-la-api) |
+| 7 | Un login codificado sigue sujeto a D-09 | **Cumplido** | `test_acceso_detras_de_api_gateway.py`, en el backend |
+| 8 | Se admiten 4 MiB exactos y un byte más se rechaza con un mensaje claro | **Cumplido** | `test_api_admin_medios.py` en el backend y `formularios.test.tsx` en el panel |
+| 9 | El gate termina con cero hallazgos antes de cada plan | **Pendiente de AWS** | Bloqueado hasta que se publiquen las versiones de §10.3 |
+| 10 | `/health` responde por HTTPS y las rutas cerradas no ejecutan la Lambda | **Pendiente de AWS** | Pasos en el [runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws) |
+| 11 | El límite actúa y el registro contiene solo los campos aprobados | **Pendiente de AWS** | Runbook §6. Floci no hace ninguna de las dos cosas |
+| 12 | El cierre y la reapertura se demuestran en AWS | **Pendiente de AWS** | Runbook §7. En Floci ya funcionan |
+| 13 | El costo observado se compara con el estimado | **Pendiente de AWS** | Runbook §6, uno o dos días después |
+
+Ninguno está incompleto por trabajo que se pueda hacer sin AWS.
+
+### 10.3 Qué falta para desplegar
+
+Consulta del 2026-12-28 en PyPI, HashiCorp y GitHub:
+
+| Producto | Fijada | Última oficial | Qué le falta |
+| --- | --- | --- | --- |
+| Pillow | 13.0.0 | 13.0.0 | La 13.1.0, prevista para el 2027-01-02 |
+| Terraform | 1.17.1 | 1.17.3, con 5 HIGH | Go 1.26.12 o 1.27.5 y `x/net` 0.64.0 |
+| Provider de AWS | 6.72.0 | 6.75.0, con 6 HIGH | Go 1.27.5 y `x/net` 0.64.0 |
+
+`python -B scripts/security/versiones_corregidas.py` repite la consulta. Los pasos para adoptar cada
+una están en el [procedimiento](../runbooks/adoptar-versiones-corregidas.md). Después, cada plan y cada
+apply necesitan la autorización expresa del usuario.
