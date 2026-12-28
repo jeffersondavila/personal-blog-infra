@@ -42,6 +42,11 @@ python scripts/laboratorio/laboratorio.py --modo local destruir --lambda-zip $Ta
 Pop-Location
 ```
 
+> **Ampliado el 2026-12-28 por `Task/033`.** La API tiene su propio root desde `Task/032`. Son
+> **cuatro** y el orden inverso es **API → aplicación → datos → medios**: 11, 8, 43 y 8 bajas en el
+> laboratorio. Si `destruir` se interrumpe después de retirar la API, al relanzarlo continúa: antes
+> comprueba en el destino que la API ya no existe. Entre los demás roots sigue valiendo §2.1.
+>
 > **Ampliado el 2026-10-03 por `Task/031` (H-031-1 y H-031-1A), aprobada el 2026-10-21.** Hay **tres** roots y el
 > orden inverso es **aplicación → datos → medios**. Datos tiene su propio plan, su SHA-256 y
 > su confirmación —21 bajas en el laboratorio, ninguna de S3 ni de aplicación—, y su apply

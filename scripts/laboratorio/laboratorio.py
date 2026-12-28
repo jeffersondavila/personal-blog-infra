@@ -2129,7 +2129,8 @@ def recursos_del_root_de_datos(prefijo: str = PREFIJO_DEL_LABORATORIO) -> dict[s
         "cloudwatch_alarmas": [f"{prefijo}-rds-{senal}" for senal in SENALES_DE_D11],
         "iam_roles_datos": [ROL_DE_GRAFANA, ROL_DE_LA_EJECUTORA],
         "ec2_vpc": [f"{prefijo}-vpc"],
-        "ec2_grupos": [f"{prefijo}-lambda", f"{prefijo}-rds", f"{prefijo}-admin"],
+        # `-ssm` es el del endpoint privado de Task/032 (`terraform/modulos/red/ssm.tf`).
+        "ec2_grupos": [f"{prefijo}-lambda", f"{prefijo}-rds", f"{prefijo}-admin", f"{prefijo}-ssm"],
         "rds_instancias": [base],
         "rds_subredes": [base],
         "rds_parametros": [f"{base}17"],
