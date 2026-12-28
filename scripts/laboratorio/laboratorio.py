@@ -133,7 +133,17 @@ ENDPOINTS_DEL_ROOT_DE_APLICACION = (
 DIRECTORIO_DE_API = RAIZ / "terraform-api"
 DIRECTORIO_GENERADO_DE_API = DIRECTORIO_DE_API / "generado"
 VARIABLES_GENERADAS_DE_API = DIRECTORIO_GENERADO_DE_API / "destino.tfvars.json"
-ENDPOINTS_DEL_ROOT_DE_API = ("apigatewayv2", "lambda", "sts")
+ENDPOINTS_DEL_ROOT_DE_API = ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts")
+
+#: Rutas de DH-033-1 (Task033). `GET /health` se comprueba aparte: es el camino critico.
+RUTAS_PUBLICADAS_DE_API = (
+    ("GET", "/api/v1/admin/auth/me"), ("POST", "/api/v1/admin/auth/login"), ("GET", "/sitemap.xml"),
+)
+RUTAS_CERRADAS_DE_API = (
+    ("GET", "/"), ("GET", "/ready"), ("GET", "/docs"), ("GET", "/openapi.json"), ("POST", "/health"),
+)
+#: El backend la pone en todas sus respuestas y el gateway en ninguna de las suyas.
+CABECERA_DEL_BACKEND = "x-request-id"
 
 #: Contrasena master del LABORATORIO. Es publica por diseno, como las
 #: credenciales `test`/`test` de `destino.py`: el emulador no cifra nada y su
@@ -432,6 +442,48 @@ DRIFT_DEL_DESTINO_LOCAL_DE_DATOS: tuple[mod_inventario.DriftDelDestino, ...] = (
             "provider; la misma que se observo en AWS real (§47.9)"
         ),
     ),
+)
+
+#: Root de la API (Task033, Floci 2.3.0, 2026-12-27). La unica diferencia permanente es del emulador, comprobada
+#: con una llamada directa: `GetApi` no devuelve `IpAddressType`. El diseno fija IPv4 y el modulo lo declara.
+DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API: tuple[mod_inventario.DiferenciaDelDestino, ...] = (
+    mod_inventario.DiferenciaDelDestino(
+        tipo="aws_apigatewayv2_api",
+        atributo="ip_address_type",
+        motivo="Floci 2.3.0 acepta IpAddressType y GetApi no lo devuelve; AWS lo documenta como parte de la respuesta",
+    ),
+)
+
+#: `resource_drift` del root de la API: null -> [] o {} en todo lo que el modulo no declara. Es la representacion
+#: del SDKv2 tras crear, la misma familia que se observo en AWS real con las alarmas y los roles de Task/031.
+DRIFT_DEL_DESTINO_LOCAL_DE_API: tuple[mod_inventario.DriftDelDestino, ...] = tuple(
+    mod_inventario.DriftDelDestino(
+        direccion="module.api_http." + recurso,
+        tipo=recurso.split(".")[0],
+        acciones=("update",),
+        transiciones=(
+            *((atributo, "nulo_a_lista_vacia") for atributo in listas),
+            *((atributo, "nulo_a_mapa_vacio") for atributo in mapas),
+        ),
+        motivo="null -> vacio: representacion del SDKv2 del provider 6.72.0 tras crear; no es un cambio del destino",
+    )
+    for recurso, listas, mapas in (
+        ("aws_apigatewayv2_api.backend", (), ("tags",)),
+        ("aws_apigatewayv2_integration.backend", (), ("request_parameters", "request_templates")),
+        *(
+            (f'aws_apigatewayv2_route.publicada["{ruta}"]', ("authorization_scopes",), ("request_models",))
+            for ruta in ("api", "login", "salud", "sitemap")
+        ),
+        ("aws_apigatewayv2_stage.principal", (), ("stage_variables", "tags")),
+        ("aws_cloudwatch_log_group.acceso", (), ("tags",)),
+        *(
+            (
+                f'aws_cloudwatch_metric_alarm.this["{alarma}"]',
+                ("alarm_actions", "insufficient_data_actions", "ok_actions"), ("tags",),
+            )
+            for alarma in ("5xx", "peticiones")
+        ),
+    )
 )
 
 
@@ -1755,12 +1807,12 @@ def preparar_root_de_api(
 
 
 def exigir_api_ausente(destino: mod_destino.Destino) -> None:
-    apis = mod_verificacion.apis_presentes(
+    restos = mod_verificacion.restos_de_la_api(
         destino, prefijo=PREFIJO_DEL_LABORATORIO,
         clave_aws=mod_destino.CLAVE_FICTICIA, secreto=mod_destino.SECRETO_FICTICIO,
     )
-    if apis:
-        raise ErrorDelLaboratorio("API aun existe en el destino: un state vacio no demuestra ausencia")
+    if restos:
+        raise ErrorDelLaboratorio(f"API aun existe en el destino, y un state vacio no demuestra ausencia: {restos}")
 
 
 def salidas_del_despliegue(binario: Path, destino: mod_destino.Destino) -> dict[str, Any]:
@@ -1783,7 +1835,7 @@ def comprobar_health_de_lambda(destino: mod_destino.Destino, valores: dict[str, 
     if not destino.es_local:
         raise ErrorDelLaboratorio("la sonda Invoke solo admite el destino validado de Floci")
     evento = {
-        "version": "2.0", "routeKey": "$default", "rawPath": "/health",
+        "version": "2.0", "routeKey": "GET /health", "rawPath": "/health",
         "rawQueryString": "", "headers": {"host": "localhost"}, "isBase64Encoded": False,
         "requestContext": {"stage": "$default", "requestId": "task032-local", "http": {
             "method": "GET", "path": "/health", "sourceIp": "127.0.0.1", "protocol": "HTTP/1.1", "userAgent": "task032"}},
@@ -1835,6 +1887,11 @@ def destruir_los_roots(
         )
 
 
+#: Modulo del root de la API. Su registro y sus alarmas son de tipos que tambien
+#: usan otros roots, asi que su duenno se reconoce por el modulo.
+MODULO_DE_API = "module.api_http."
+TIPOS_COMPARTIDOS_DE_API = ("aws_cloudwatch_log_group", "aws_cloudwatch_metric_alarm")
+
 #: Tipos que SOLO puede administrar su root duenno. Un `aws_ssm_parameter` o un
 #: `aws_cloudwatch_log_group` existen en mas de un root —cada uno los suyos— y
 #: por eso no figuran aqui: la exclusividad se exige solo donde existe.
@@ -1861,7 +1918,7 @@ TIPOS_EXCLUSIVOS_DE_CADA_ROOT: dict[str, tuple[str, ...]] = {
 
 #: Lo que cada root duenno DEBE administrar mientras exista.
 TIPOS_QUE_DEFINEN_A_CADA_ROOT: dict[str, tuple[str, ...]] = {
-    "api": TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"],
+    "api": TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"] + TIPOS_COMPARTIDOS_DE_API,
     "medios": ("aws_s3_bucket",),
     "datos": ("aws_vpc", "aws_db_instance"),
 }
@@ -1901,7 +1958,8 @@ def exigir_ownership_disjunto(
     """
     nombres = sorted(estados)
     intrusos_api = [d for d in estados.get("api", [])
-                    if tipo_de_direccion(d) not in TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"]]
+                    if tipo_de_direccion(d) not in TIPOS_EXCLUSIVOS_DE_CADA_ROOT["api"]
+                    and not (d.startswith(MODULO_DE_API) and tipo_de_direccion(d) in TIPOS_COMPARTIDOS_DE_API)]
     if intrusos_api:
         raise ErrorDelLaboratorio(f"el root api contiene recursos de otro lifecycle: {intrusos_api}")
     for indice, primero in enumerate(nombres):
@@ -1921,6 +1979,7 @@ def exigir_ownership_disjunto(
                 direccion
                 for direccion in direcciones
                 if any(_es_del_tipo(direccion, tipo) for tipo in tipos)
+                or (duenno == "api" and direccion.startswith(MODULO_DE_API))
             )
             if intrusos:
                 raise ErrorDelLaboratorio(
@@ -2185,6 +2244,12 @@ def inventario_del_destino(destino: mod_destino.Destino) -> dict[str, list[str]]
             destino, prefijo=f"/aws/lambda/{PREFIJO_DEL_LABORATORIO}", **comun
         ),
         "ssm": [p for p in parametros if not p.startswith(prefijo_ssm_de_datos)],
+        # Root de la API: su registro de acceso. Sus alarmas entran en `cloudwatch_alarmas`,
+        # que solo tolera las del root de datos.
+        "logs_api": mod_verificacion.grupos_de_logs(
+            destino,
+            prefijo=f"{mod_verificacion.PREFIJO_DEL_REGISTRO_DE_API}{PREFIJO_DEL_LABORATORIO}", **comun
+        ),
         # Root de datos (Task/031)
         "ec2_vpc": mod_verificacion.vpcs_presentes(
             destino, prefijo=PREFIJO_DEL_LABORATORIO, **comun
@@ -2519,6 +2584,100 @@ def verificar_contenedor_observado(
     }
 
 
+def respondio_el_backend(cabeceras: dict[str, str]) -> bool:
+    return any(nombre.lower() == CABECERA_DEL_BACKEND for nombre in cabeceras)
+
+
+def comprobar_rutas_de_la_api(
+    destino: mod_destino.Destino, valores: dict[str, Any]
+) -> dict[str, dict[str, int]]:
+    """Las rutas aprobadas llegan al backend; las demas las corta el gateway sin ejecutar la Lambda.
+
+    El backend del laboratorio no tiene base de datos, asi que varias publicadas
+    responden con error. Lo que se comprueba es quien responde, no el estado.
+    """
+    informe: dict[str, dict[str, int]] = {"publicadas": {}, "cerradas": {}}
+    for grupo, rutas in (("publicadas", RUTAS_PUBLICADAS_DE_API), ("cerradas", RUTAS_CERRADAS_DE_API)):
+        for metodo, ruta in rutas:
+            estado, _, cabeceras, _ = mod_verificacion.solicitar_camino_critico(
+                id_api=valores["id_del_api"], endpoint_base=destino.endpoints["apigatewayv2"],
+                ruta=ruta, metodo=metodo,
+            )
+            del_backend = respondio_el_backend(cabeceras)
+            print(f"  {grupo[:-1]:<9} {metodo:<4} {ruta:<28} HTTP {estado}  responde {'backend' if del_backend else 'gateway'}")
+            informe[grupo][f"{metodo} {ruta}"] = estado
+            if grupo == "publicadas" and not del_backend:
+                raise ErrorDelLaboratorio(f"{metodo} {ruta} esta publicada y no llega al backend (HTTP {estado})")
+            if grupo == "cerradas" and (del_backend or estado != 404):
+                raise ErrorDelLaboratorio(f"{metodo} {ruta} debe responderla el gateway con 404 (HTTP {estado})")
+    return informe
+
+
+def segundo_plan_de_api(binario: Path, destino: mod_destino.Destino) -> tuple[int, dict[str, Any]]:
+    """Plan del root de la API sobre lo ya creado: su codigo y su contenido."""
+    root = ROOT_DE_API
+    resultado = terraform(
+        binario, destino,
+        ["plan", "-input=false", "-detailed-exitcode", f"-out={root.plan_guardado}"] + variables_comunes(root),
+        raiz=root.directorio, codigos_aceptados=(0, 1, 2),
+    )
+    if resultado.returncode not in (0, 2):
+        mod_inventario.exigir_sin_cambios(resultado.returncode)
+    crudo = terraform(
+        binario, destino, ["show", "-json", str(root.plan_guardado)], raiz=root.directorio, silencioso=True
+    )
+    return resultado.returncode, json.loads(crudo.stdout)
+
+
+def exigir_api_convergente(binario: Path, destino: mod_destino.Destino) -> str:
+    codigo, plan = segundo_plan_de_api(binario, destino)
+    informe = mod_inventario.exigir_sin_cambios(
+        codigo, plan=plan, diferencias_toleradas=DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API,
+        drift_tolerado=DRIFT_DEL_DESTINO_LOCAL_DE_API,
+    )
+    resultado = f"exit {codigo}" + (f" solo por {sorted(informe)}" if informe else "")
+    print(f"idempotencia de API: {resultado}")
+    for diferencia in DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API if informe else ():
+        print(f"  motivo ({diferencia.tipo}.{diferencia.atributo}): {diferencia.motivo}")
+    return resultado
+
+
+def ensayar_cierre_y_reapertura(
+    binario: Path, destino: mod_destino.Destino, valores: dict[str, Any]
+) -> dict[str, int]:
+    """La reversion de emergencia de Task033: cerrar la API por comando, comprobarlo y reabrirla."""
+    if not destino.es_local:
+        raise ErrorDelLaboratorio("el ensayo de cierre solo esta autorizado en modo local")
+    comun = {"clave_aws": mod_destino.CLAVE_FICTICIA, "secreto": mod_destino.SECRETO_FICTICIO}
+    id_api = valores["id_del_api"]
+
+    def pedir_health() -> tuple[int, bool]:
+        estado, _, cabeceras, _ = mod_verificacion.solicitar_camino_critico(
+            id_api=id_api, endpoint_base=destino.endpoints["apigatewayv2"], ruta="/health"
+        )
+        return estado, respondio_el_backend(cabeceras)
+
+    mod_verificacion.fijar_cierre_de_la_api(destino, id_api=id_api, cerrada=True, **comun)
+    cerrada, del_backend = pedir_health()
+    print(f"API cerrada: GET /health devuelve HTTP {cerrada}")
+    if del_backend or cerrada == 200:
+        raise ErrorDelLaboratorio(f"la API cerrada sigue llegando al backend (HTTP {cerrada})")
+    _, plan = segundo_plan_de_api(binario, destino)
+    mod_inventario.exigir_solo_api_cerrada(
+        plan, diferencias_toleradas=DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API, drift_tolerado=DRIFT_DEL_DESTINO_LOCAL_DE_API,
+    )
+    print("el plan con la API cerrada solo propone reabrirla, salvo las diferencias declaradas")
+
+    mod_verificacion.fijar_cierre_de_la_api(destino, id_api=id_api, cerrada=False, **comun)
+    reabierta, del_backend = pedir_health()
+    print(f"API reabierta: GET /health devuelve HTTP {reabierta}")
+    if reabierta != 200 or not del_backend:
+        raise ErrorDelLaboratorio(f"la API reabierta no vuelve a responder (HTTP {reabierta})")
+    exigir_api_convergente(binario, destino)
+    print("reabierta por comando, el plan vuelve a converger")
+    return {"cerrada": cerrada, "reabierta": reabierta}
+
+
 def ejercitar_servicios(
     destino: mod_destino.Destino,
     valores: dict[str, Any],
@@ -2614,6 +2773,9 @@ def ejercitar_servicios(
             f"el camino critico devolvio {estado} en lugar de 200. Esto es el "
             "criterio central de la tarea: API Gateway v2 -> Lambda -> handler"
         )
+
+    titulo("FRONTERA — rutas publicadas y rutas cerradas de la API")
+    evidencia["rutas_de_api"] = comprobar_rutas_de_la_api(destino, valores)
 
     titulo("RUNTIME — que imagen ejecuto realmente el contenedor de Lambda")
     evidencia["runtime"] = verificar_contenedor_observado(
@@ -2837,10 +2999,7 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
         terraform(binario, destino, ["apply", "-input=false", str(PLAN_GUARDADO)])
         valores = salidas(binario, destino, ROOT_DE_APLICACION)
         titulo("LAMBDA INDEPENDIENTE — Invoke directo antes de crear API")
-        apis = mod_verificacion.apis_presentes(destino, prefijo=PREFIJO_DEL_LABORATORIO,
-                                             clave_aws=mod_destino.CLAVE_FICTICIA, secreto=mod_destino.SECRETO_FICTICIO)
-        if apis:
-            raise ErrorDelLaboratorio("el ensayo independiente exige ausencia inicial de API")
+        exigir_api_ausente(destino)
         evidencia_lambda = comprobar_health_de_lambda(destino, valores)
         print(json.dumps(evidencia_lambda, sort_keys=True))
         valores.update(preparar_root_de_api(binario, destino, aplicar=True, acciones=("create",)))
@@ -2865,13 +3024,7 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
         )
         mod_inventario.exigir_sin_cambios(segundo_plan_medios.returncode)
         print("idempotencia de medios: exit 0")
-        segundo_plan_api = terraform(
-            binario, destino,
-            ["plan", "-input=false", "-detailed-exitcode"] + variables_comunes(ROOT_DE_API),
-            raiz=ROOT_DE_API.directorio, codigos_aceptados=(0, 1, 2),
-        )
-        mod_inventario.exigir_sin_cambios(segundo_plan_api.returncode)
-        print("idempotencia de API: exit 0")
+        idempotencia_de_api = exigir_api_convergente(binario, destino)
         informe_de_datos = idempotencia_del_root_de_datos(binario, destino)
         resultado = terraform(
             binario,
@@ -2911,6 +3064,9 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
             mod_inventario.exigir_sin_cambios(resultado.returncode)
             print("sin cambios pendientes: la configuracion es idempotente")
 
+        titulo("REVERSION — cerrar la API por comando, comprobarlo y reabrirla")
+        cierre = ensayar_cierre_y_reapertura(binario, destino, valores)
+
         drift = introducir_y_reconciliar_drift(binario, destino, valores)
 
         primer_destroy = destruir_y_verificar(binario, destino, valores, etapa="primer destroy")
@@ -2948,8 +3104,10 @@ def comando_ciclo(argumentos: argparse.Namespace) -> int:
     resumen = {
         "artefacto_sha256": zip_congelado.sha256,
         "lambda_independiente": evidencia_lambda,
-        "idempotencia_de_api": "exit 0",
+        "idempotencia_de_api": idempotencia_de_api,
         "camino_critico": evidencia["camino_critico"]["estado"],
+        "rutas_de_api": evidencia["rutas_de_api"],
+        "cierre_y_reapertura": cierre,
         "inspeccion_sdk": evidencia_sdk["sdk"],
         "idempotencia": "exit 0" if not informe else f"exit 2 solo por {sorted(informe)}",
         "idempotencia_de_datos": {

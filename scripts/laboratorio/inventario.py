@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+import copy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
@@ -600,6 +601,49 @@ def exigir_sin_cambios(
             "no se acepta sin poder nombrarlo"
         )
     return informe
+
+
+#: La reversion de emergencia de Task033 cambia un solo atributo de este recurso, por comando.
+DIRECCION_DE_LA_API: Final = "module.api_http.aws_apigatewayv2_api.backend"
+ATRIBUTO_DEL_CIERRE: Final = "disable_execute_api_endpoint"
+
+
+def exigir_solo_api_cerrada(
+    plan: Mapping[str, Any],
+    *,
+    diferencias_toleradas: Sequence[DiferenciaDelDestino] = (),
+    drift_tolerado: Sequence[DriftDelDestino] = (),
+) -> None:
+    """Con la API cerrada por comando, el plan solo puede proponer reabrirla.
+
+    El cierre no pasa por Terraform: el plan siguiente lo ve al leer y propone
+    deshacerlo. Retirado ese atributo de las dos secciones, el plan debe superar
+    el mismo control que con la API abierta. Cualquier otra diferencia significa
+    que el cierre, u otra persona, cambio algo mas, y reabrir a ciegas no es seguro.
+    """
+    abierta = copy.deepcopy(dict(plan))
+    for seccion, antes, despues in (("resource_drift", False, True), ("resource_changes", True, False)):
+        entradas = [e for e in abierta.get(seccion) or [] if e.get("address") == DIRECCION_DE_LA_API]
+        cambio = (entradas[0].get("change") or {}) if len(entradas) == 1 else {}
+        previo, posterior = cambio.get("before") or {}, cambio.get("after") or {}
+        observado = previo.get(ATRIBUTO_DEL_CIERRE), posterior.get(ATRIBUTO_DEL_CIERRE)
+        if cambio.get("actions") != ["update"] or observado != (antes, despues):
+            raise ErrorDeInventario(
+                f"con la API cerrada, {seccion} debe mostrar {ATRIBUTO_DEL_CIERRE}: {antes} -> {despues}"
+            )
+        posterior[ATRIBUTO_DEL_CIERRE] = antes
+        if previo == posterior:
+            abierta[seccion].remove(entradas[0])
+    salidas = sorted(n for n, c in (plan.get("output_changes") or {}).items() if c.get("actions") != ["no-op"])
+    if salidas:
+        raise ErrorDeInventario("con la API cerrada, el plan cambia salidas: " + ", ".join(salidas))
+    quedan_cambios = any(
+        (c.get("change") or {}).get("actions") not in (["no-op"], ["read"]) for c in abierta["resource_changes"]
+    )
+    exigir_sin_cambios(
+        2 if quedan_cambios else 0, plan=abierta,
+        diferencias_toleradas=diferencias_toleradas, drift_tolerado=drift_tolerado,
+    )
 
 
 def revisar_reconciliacion_de_drift(

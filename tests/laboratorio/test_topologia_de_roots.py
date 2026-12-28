@@ -51,8 +51,11 @@ CONTRATO_DE_APLICACION = {
 CONTRATO_DE_API = {"id_del_api": "api-lab", "endpoint_del_api": "http://api-lab.localhost.floci.io:4566", "nombre_del_stage": "$default"}
 ESTADO_DE_API = "\n".join(f"module.api_http.{tipo}.{nombre}" for tipo, nombre in (
     ("aws_apigatewayv2_api", "backend"), ("aws_apigatewayv2_integration", "backend"),
-    ("aws_apigatewayv2_route", "predeterminada"), ("aws_apigatewayv2_stage", "principal"),
-    ("aws_lambda_permission", "api")))
+    ("aws_apigatewayv2_route", 'publicada["api"]'), ("aws_apigatewayv2_route", 'publicada["login"]'),
+    ("aws_apigatewayv2_route", 'publicada["salud"]'), ("aws_apigatewayv2_route", 'publicada["sitemap"]'),
+    ("aws_apigatewayv2_stage", "principal"), ("aws_lambda_permission", "api"),
+    ("aws_cloudwatch_log_group", "acceso"), ("aws_cloudwatch_metric_alarm", 'this["5xx"]'),
+    ("aws_cloudwatch_metric_alarm", 'this["peticiones"]')))
 
 #: Los comandos que crean, reconcilian, leen o destruyen infraestructura. Todos
 #: deben conocer los tres roots; `inspeccionar-sdk` no toca Terraform.
@@ -423,7 +426,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
             ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
         }))
         herramental, inicializados, _, _ = herramental_de_mentira(corredor)
-        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]):
+        with patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=[]):
             contrato = lanzador.preparar_los_roots_para(
                 'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
                 herramental=herramental,
@@ -437,7 +440,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
             ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
         }))
         herramental, _, _, _ = herramental_de_mentira(corredor)
-        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=['blog-lab-api']):
+        with patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=['blog-lab-api-5xx']):
             with self.assertRaises(lanzador.ErrorDelLaboratorio):
                 lanzador.preparar_los_roots_para(
                     'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
@@ -656,7 +659,7 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
                 stack.enter_context(patch.object(lanzador, nombre, valor))
             stack.enter_context(patch.object(lanzador.mod_destino, 'lock_de_escritura', return_value=nullcontext()))
             stack.enter_context(patch.object(lanzador.mod_verificacion, 'vaciar_bucket', vaciar))
-            stack.enter_context(patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]))
+            stack.enter_context(patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=[]))
             return lanzador.comando_destruir(SimpleNamespace())
 
     def test_destruye_aplicacion_y_datos_antes_de_vaciar_y_planificar_medios(self):
