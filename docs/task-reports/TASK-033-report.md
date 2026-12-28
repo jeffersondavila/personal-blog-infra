@@ -34,7 +34,7 @@ esperada. Hay dos excepciones, explicadas debajo de la tabla.
 | Laboratorio | 32 fallos: no existen las comprobaciones de rutas, cierre y restos | 380 pruebas en Windows y 382 en Linux | — |
 | Gate | 38 fallos: `--fase` no admite las fases nuevas y las huellas no incluyen la API | 68 pruebas: 52 nuevas y las 16 anteriores, sin cambios | 105 de 105 condiciones |
 | Backend, 4 MiB | 2 fallos: el límite era de 5 MiB y el evento no cabía en Lambda | 2044 pruebas en la suite completa. Se omiten 2, que no funcionan en Windows | 8 de 8 defectos introducidos |
-| Frontend, 4 MiB | 4 fallos: el aviso decía 5 MiB y la imagen se enviaba | 709 pruebas en la suite completa | — |
+| Frontend, 4 MiB | 4 fallos: el aviso decía 5 MiB y la imagen se enviaba | 715 pruebas en la suite completa | — |
 
 «¿Detecta un defecto?» significa que se estropeó el código a propósito, en una copia, y se comprobó
 que alguna prueba fallaba.
@@ -143,8 +143,8 @@ Task036. La prueba de R-46 en AWS también espera a esas tablas.
 | backend | Migraciones y suite completa | 13 y 2044 pruebas correctas |
 | backend | Auditoría de dependencias y de la imagen | Solo el hallazgo de Pillow, ya aceptado |
 | backend | Artefacto de Lambda: dos construcciones, verificación, ejecución aislada y controles | Correcto. Dos ZIP idénticos, `b3f16353…` |
-| frontend | Instalación, formato, lint, tipos, compilación y pruebas, con Node 22.23.2 | Correcto. 709 pruebas |
-| frontend | `npm audit` | **Falla** por avisos que también afectan a `main` (§8) |
+| frontend | Instalación, formato, lint, tipos, compilación y pruebas, con Node 22.23.2 | Correcto. 715 pruebas |
+| frontend | `npm audit` | Correcto. 0 avisos, tras la corrección de §8 |
 
 Las pruebas de infra se ejecutaron en Linux y sin red, sobre un clon limpio de la rama. Los escaneos
 usaron la base de Trivy publicada ese mismo día. Las imágenes de PostgreSQL, MinIO y Traefik no se
@@ -155,18 +155,14 @@ nuevos de backend y frontend tampoco contienen secretos.
 
 ## 8. Problemas encontrados
 
-- **El CI del frontend falla en `npm audit`, y no por esta rama.** Se ejecutó por última vez, con
-  éxito, el 2026-09-09. Desde entonces se han publicado 45 avisos sobre 21 paquetes que ya estaban en `main`
-  (2 críticos, 6 altos y 13 moderados).
-  - Al sitio solo llega `react-router` 8.3.0, con 6 avisos. Cinco afectan al modo con servidor o a
-    `redirect()`, que el proyecto no usa. El sexto solo puede ralentizar el navegador de quien abre una
-    dirección manipulada. El sitio todavía no está publicado.
-  - Los demás son herramientas de desarrollo, incluidos los dos críticos. El de Vite exige abrir su
-    servidor a la red, y el proyecto no lo hace. El de `cross-spawn`, que llega con ESLint, exige que un
-    atacante controle los argumentos de un comando en Windows.
-  - **No se han aceptado ni corregido:** corresponde a un mantenimiento aparte. En una copia, actualizar
-    seis dependencias directas y ejecutar `npm audit fix` deja la auditoría en 0 y pasan las 709 pruebas.
-    Quedan cinco avisos de estilo que corregir en tres archivos.
+- **`npm audit` fallaba en el frontend, y no por esta rama. Corregido el 2026-12-28.** Su CI se había
+  ejecutado por última vez, con éxito, el 2026-09-09. Desde entonces se publicaron 45 avisos sobre 21
+  paquetes que ya estaban en `main` (2 críticos, 6 altos y 13 moderados). Al sitio solo llegaba
+  `react-router`; los demás eran herramientas de desarrollo.
+  - Se resolvió en un mantenimiento aparte del frontend (PR #13): seis dependencias directas
+    actualizadas, con sus transitivas, y cinco errores de lint corregidos. No hubo excepciones.
+  - La rama de Task033 del frontend se reaplicó después sobre ese `main`. Su cambio es el mismo, y los
+    pasos del frontend de §7 se repitieron sobre la base nueva.
 - **El laboratorio no podía completar un ciclo desde Task032.** Esa tarea no volvió a ejecutarlo después
   de crear el endpoint privado de SSM, y su grupo de seguridad faltaba en dos listas. `destruir` lo
   tomaba por un residuo y se detenía con la base de datos en pie. `ciclo` rechazaba la diferencia que

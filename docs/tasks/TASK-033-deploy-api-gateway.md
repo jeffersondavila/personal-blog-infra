@@ -9,7 +9,7 @@
 | **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
-| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0`<br>Backend `1e4796345215724c42716d7933443fb5b6b1dfbb`<br>Frontend `7dce98aff239d61ae3ae15213d9a3f5ebf0fb8ce` |
+| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0`<br>Backend `1e4796345215724c42716d7933443fb5b6b1dfbb`<br>Frontend `72f73b5dab777d70732e31f9b0b5b09474157f8b`. Se creó sobre `7dce98aff239d61ae3ae15213d9a3f5ebf0fb8ce` y se reaplicó el 2026-12-28, tras actualizar las dependencias |
 | **Fecha de inicio / actualización** | 2026-12-27 / 2026-12-28 (America/Guatemala) |
 
 ## 0. Preparación Git
@@ -275,8 +275,8 @@ comprobaciones con defectos introducidos están en el
 | Ciclo completo en Floci | **Terminado con código 0** |
 | Runbook contra Floci | **20 de 20 bloques** ejecutados |
 | Backend, suite completa | **2044 aprobadas** |
-| Frontend, suite completa | **709 aprobadas** |
-| Pasos de CI reproducidos en local | **Pasan todos** los de infra y backend. En frontend falla `npm audit` |
+| Frontend, suite completa | **715 aprobadas** |
+| Pasos de CI reproducidos en local | **Pasan todos** en los tres repositorios |
 
 **Fase 1, 2026-12-27.** En local, sobre una copia de `main` del backend y con PostgreSQL efímeros
 propios. No hubo llamadas a la cuenta de AWS.
@@ -293,8 +293,7 @@ propios. No hubo llamadas a la cuenta de AWS.
 ## 16. Problemas encontrados
 
 Los de la fase 2 están en el
-[reporte §8](../task-reports/TASK-033-report.md#8-problemas-encontrados). El más importante: el CI
-del frontend falla en `npm audit`, con o sin esta rama. Los de la fase 1:
+[reporte §8](../task-reports/TASK-033-report.md#8-problemas-encontrados). Los de la fase 1:
 
 - **STATUS describía mal R-46.** Decía que detrás de API Gateway el backend vería la dirección del
   proxy. No ocurre con Mangum, que entrega la dirección del cliente. Se añadió la precisión.
@@ -322,9 +321,6 @@ tarea. Para validar esta fase:
 
 ## 18. Deuda técnica pendiente
 
-- El CI del frontend falla en `npm audit` por avisos publicados después de su última ejecución. No
-  los causa esta rama. El alcance y el arreglo ensayado están en el
-  [reporte §8](../task-reports/TASK-033-report.md#8-problemas-encontrados).
 - Las actualizaciones de Terraform, del provider y de Pillow, que bloquean la fase 3, siguen en su
   [mantenimiento](../architecture/s09-aceptaciones-temporales.md).
 - El aviso por correo que exige Task034, con su propuesta y su costo en el
