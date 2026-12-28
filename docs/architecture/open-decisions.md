@@ -731,6 +731,8 @@ por utilidad y precio, no se incluyen implícitamente.
 > - La supervisión manual del fallo de *backup* (B3) sigue vigente.
 > - **D-11 sigue Abierta** hasta que el alertamiento efectivo y la calibración estén implementados y verificados: la aprobación de `Task/031` **no** la cierra.
 
+> **`Task/033`, diseño aprobado el 2026-12-27.** El registro de acceso de la API guarda **14 días** y la API tiene dos alarmas propias, de 5xx y de peticiones, sin acciones. Con las ocho de RDS suman 10. **Requisito del usuario para `Task/034`:** la API no queda abierta de forma permanente sin un aviso por correo que funcione para esas dos alarmas ([diseño §6](task033-api-gateway-design.md#6-registro-métricas-y-alarmas)). El alertamiento de RDS sigue en `Task/040` y D-11 sigue **Abierta**.
+
 <details>
 <summary>Historia anterior a Task/028.2 — no ejecutar como alcance actual</summary>
 

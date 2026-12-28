@@ -283,8 +283,9 @@ React SPA (navegador) ──HTTPS──► API Gateway HTTP API ──► AWS La
 - La SPA **nunca** habla con PostgreSQL, con S3 con credenciales, ni con la capa de datos
   —la VPC y RDS en la enmienda; el VPS en el modelo histórico—. Su **único canal
   de datos** es el API.
-- **API Gateway HTTP API** aporta enrutado, TLS gestionado, CORS y *throttling*
-  (`Task/033`).
+- **API Gateway HTTP API** aporta enrutado, TLS gestionado y *throttling*
+  (`Task/033`). El **CORS** lo resuelve **solo el backend**: el gateway no lo configura
+  (DH-033-3, [diseño §5](task033-api-gateway-design.md#5-cors)).
 - **AWS Lambda** ejecuta el mismo FastAPI que corre en local, bajo un adaptador fino
   (`Task/023`).
 - La URL del API se inyecta en el **build** del frontend como variable de entorno; no está
@@ -1132,7 +1133,7 @@ Quién es responsable de cada pieza. **No se renumera nada** y **no se crea ning
 | **S3**: bucket, políticas, CORS, *lifecycle*, prefirmadas, **D-08**; bootstrap del backend de estado **D-06** *(desde `Task/028.2`: sin «destino de backups» del VPS)* | `Task/030` | `Task/040` |
 | **Red, RDS, KMS, SSM `SecureString`, CloudWatch mínimo (D-11) e integración Grafana (D-20)**; acceso privado operativo (**D-24**); **restore sintético y PITR** *(desde `Task/028.2`; antes: SSM + CloudWatch + base de D-20)* | `Task/031` | `Task/040` |
 | **Lambda**: función, IAM, configuración no secreta por entorno, **secretos desde SSM**, conexión a la VPC, `DATABASE_URL` hacia RDS con **TLS verificado**, entrega de secretos según **D-23**, *Reserved Concurrency* y pool medidos, logging compatible con la observabilidad elegida, **D-12** *(desde `Task/028.2`; antes: `DATABASE_URL` hacia PgBouncer y TLS hacia el VPS)* | `Task/032` | `Task/040` |
-| **API Gateway HTTP API**: rutas, CORS, *throttling*, dominio del API si corresponde | `Task/033` | `Task/040` |
+| **API Gateway HTTP API**: rutas, *throttling*, registro de acceso y alarmas *(desde `Task/033`: el CORS es del backend y el dominio pasa a `Task/035`)* | `Task/033` | `Task/040` |
 | **Cloudflare Pages**: build, variables, publicación de la SPA | `Task/034` | `Task/040` |
 | **DNS, CDN y WAF de Cloudflare**; dominio concreto (**D-07**) | `Task/035` | `Task/040` |
 | Primer contenido y primera migración en producción *(desde `Task/028.2`: por el canal privado **D-24**, con backup previo; recuperación del administrador **R-43** y purga **R-44** según el diseño de `Task/029`)* | `Task/036` | `Task/040` |

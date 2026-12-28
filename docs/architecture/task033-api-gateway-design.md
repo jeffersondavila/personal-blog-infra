@@ -1,9 +1,9 @@
 # Task033 — Diseño de API Gateway
 
-**Propuesta — pendiente de aprobación.** 2026-12-27 (America/Guatemala), fase 1 de
-`Task/033-Desplegar-API-Gateway`. Es solo diseño: no hay nada implementado y no se
-consultó ni se modificó la cuenta de AWS. El despliegue sigue bloqueado por las
-[condiciones de §12](#12-condiciones-y-orden-del-despliegue).
+**Aprobado el 2026-12-27 (America/Guatemala)**, con sus 13 decisiones y cuatro
+precisiones del usuario ([§15](#15-decisiones-aprobadas)). La aprobación autoriza la
+implementación offline. No aprueba `Task/033-Desplegar-API-Gateway` ni su despliegue, que
+sigue bloqueado por las [condiciones de §12](#12-condiciones-y-orden-del-despliegue).
 
 ## 1. Resumen
 
@@ -17,15 +17,17 @@ consultó ni se modificó la cuenta de AWS. El despliegue sigue bloqueado por la
 - El costo bruto de un mes de 744 h pasa de USD 33.17 a **USD 33.51**. El máximo es 35.
 - El gate gana dos fases, `api` y `actualizacion-lambda`, con la misma exigencia de cero
   hallazgos.
+- La API no se queda abierta de forma permanente hasta que Task034 tenga un aviso por correo
+  que funcione.
 
-Las decisiones que faltan están juntas en [§15](#15-decisiones-pendientes).
+Las decisiones aprobadas están juntas en [§15](#15-decisiones-aprobadas).
 
-## 2. Qué existe hoy
+## 2. Punto de partida
 
-`terraform-api` crea cinco recursos con el módulo `api_http`: la API, la integración con
-la Lambda, una ruta `$default`, el stage y el permiso de invocación. Solo se ha ejecutado
-en el laboratorio. No tiene límites de peticiones, registro de acceso ni alarmas, y su
-ruta `$default` publicaría todo el backend.
+Antes de esta tarea, `terraform-api` creaba cinco recursos con el módulo `api_http`: la API, la integración con
+la Lambda, una ruta `$default`, el stage y el permiso de invocación. Solo se había ejecutado
+en el laboratorio. No tenía límites de peticiones, registro de acceso ni alarmas, y su
+ruta `$default` habría publicado todo el backend.
 
 La Lambda de Task032 está desplegada sin entrada pública: 512 MiB, 30 s, concurrencia
 reservada de 20 y un pool SQL de 1 + 1 conexiones.
@@ -107,9 +109,8 @@ reintentar.
 
 El módulo no definirá `cors_configuration` y una prueba lo comprobará. La Lambda desplegada
 no tiene hoy ningún origen permitido. Los reales se añadirán en Task034 o Task035 con la fase
-`actualizacion-lambda` del gate. Al aprobar esta propuesta se precisará
-[la arquitectura objetivo §5](target-production-architecture.md#5-flujo-frontend--api), que
-atribuye el CORS a API Gateway. Ningún ADR lo fija.
+`actualizacion-lambda` del gate. [La arquitectura objetivo
+§5](target-production-architecture.md#5-flujo-frontend--api) ya lo refleja. Ningún ADR lo fija.
 
 ## 6. Registro, métricas y alarmas
 
@@ -134,19 +135,44 @@ dirección. Registrar la IP durante un incidente sería una decisión aparte.
 | `blog-prod-api-5xx` | 5 o más errores en 5 minutos | Fallan la API o la Lambda, también por falta de concurrencia |
 | `blog-prod-api-peticiones` | 625 o más por hora durante 3 horas seguidas | Un ritmo que agota el margen mensual de [§10](#10-costo) |
 
-No envían avisos, igual que las ocho de Task031: el canal de notificación es de Task040. Con
-esas ocho suman 10, el total gratuito de CloudWatch. La falta de datos no activa ninguna,
-porque una API sin visitas no está fallando.
+En esta tarea no envían avisos: el correo es un [requisito de
+Task034](#61-aviso-por-correo-requisito-de-task034). Con las ocho de Task031 suman 10, el total
+gratuito de CloudWatch. La falta de datos no activa ninguna, porque una API sin visitas no está
+fallando.
 
 La alarma de conexiones de RDS no ayuda todavía: salta por encima de 100 y el máximo real es 79.
 Su calibración también es de Task040.
 
 Al activar el registro, AWS crea por su cuenta la política `AWSLogDeliveryWrite20150319` en
-CloudWatch Logs. Terraform no la administra; el runbook la anotará.
+CloudWatch Logs. Terraform no la administra; el runbook la anota.
+
+### 6.1 Aviso por correo, requisito de Task034
+
+**Requisito del usuario, 2026-12-27.** La API no puede quedar abierta de forma permanente
+mientras `blog-prod-api-5xx` y `blog-prod-api-peticiones` no envíen un aviso por correo y no se
+haya comprobado que llega. Hasta entonces solo se abre para una validación concreta y se cierra
+al terminar.
+
+**Propuesta para Task034, sin implementar:**
+
+| Pieza | Propuesta |
+| --- | --- |
+| Canal | Un tópico estándar de SNS, `blog-prod-api-avisos`, en `terraform-api`. Task040 creará el suyo para RDS en `terraform-datos`, y así ningún root depende de otro |
+| Quién publica | Solo CloudWatch, y solo desde estas dos alarmas de esta cuenta |
+| Dirección de correo | La suscribe y la confirma el usuario fuera de Terraform. No entra en Git ni en el state |
+| Baja | Se confirma por comando con `--authenticate-on-unsubscribe true`. El enlace de baja de un correo reenviado no podrá cancelarla |
+| Alarmas | Acciones activadas, con aviso al saltar y al volver a la normalidad |
+| Cifrado | Sin clave propia. CloudWatch no puede publicar con la clave que administra AWS, y el mensaje solo lleva nombres, umbrales y el número de cuenta |
+| Prueba | `aws cloudwatch set-alarm-state` fuerza cada alarma y el usuario confirma los correos recibidos |
+| Gate | Una fase propia en Task034. La fase `api` solo admite alarmas sin acciones |
+
+**Costo: USD 0.00 al mes.** SNS no cobra los primeros 1000 correos de cada mes y después cobra
+USD 2 por cada 100 000. Las dos alarmas ya están en [§10](#10-costo). Cifrar el tópico con una
+clave propia costaría USD 1 al mes y dejaría el margen en 0.49.
 
 ## 7. R-46 — saltos de proxy de confianza
 
-**Se proponen 0 saltos.** API Gateway entrega la dirección que ve en la conexión
+**0 saltos.** API Gateway entrega la dirección que ve en la conexión
 (`requestContext.http.sourceIp`) y el adaptador Mangum la pasa al backend como cliente. No
 hace falta leer `X-Forwarded-For`, que cualquiera puede escribir.
 
@@ -167,12 +193,13 @@ existían. Aparte, 68 unitarias y de contrato.
 | f. Un CDN delante | 2 | Correcto |
 | g. Un CDN delante y la entrada directa abierta | 2 | La dirección se puede falsificar |
 
-`BLOG_TRUSTED_PROXY_HOP_COUNT` ya vale 0 por defecto, también en la Lambda desplegada. Se
-propone fijarlo de forma explícita en su próxima actualización. La comprobación en AWS, con 11
-accesos fallidos que rotan una cabecera falsificada, necesita las tablas de Task036.
+`BLOG_TRUSTED_PROXY_HOP_COUNT` ya vale 0 por defecto, también en la Lambda desplegada. Su
+próxima actualización lo fijará de forma explícita. La comprobación en AWS, con 11 accesos
+fallidos que rotan una cabecera falsificada, necesita las tablas de Task036.
 
-Las siete pruebas nuevas no están en ningún repositorio. Conservarlas exige una rama en
-backend.
+Las siete pruebas nuevas se conservan en el backend. A ellas se suma la de un login escrito con
+caracteres codificados, que podría entrar por la ruta general y esquivar el límite del login en
+API Gateway: debe seguir sujeto a D-09.
 
 ## 8. Dominio
 
@@ -202,9 +229,9 @@ evento sintético, frente a un máximo de 6 291 456 bytes:
 | 4,5 MiB | 6 293 037 bytes | No cabe, por muy poco |
 | 5 MiB | 6 992 089 bytes | No cabe |
 
-Una imagen de entre 4,5 y 5 MiB fallaría con un error de red que el panel no sabe explicar. Se
-recomienda bajar el límite a **4 MiB** en el backend y en el panel. Entraría en el mismo ZIP
-que Pillow 13.1.0.
+Una imagen de entre 4,5 y 5 MiB fallaría con un error de red que el panel no sabe explicar. El
+límite baja a **4 MiB** en el backend y en el panel, con un mensaje claro y pruebas en los dos
+repositorios. Entrará en el mismo ZIP que Pillow 13.1.0, cuya actualización es un cambio aparte.
 
 ## 10. Costo
 
@@ -225,14 +252,15 @@ margen cubre unas 465 000 peticiones extra al mes. Un abuso sostenido de la ruta
 por segundo, costaría entre USD 2.6 y 2.8 al día. Si alcanza todas las rutas, alrededor de un
 30 % más.
 
-Lo que detiene ese gasto es cerrar la API ([§13](#13-reversión)). Hasta que Task040 active los
-avisos, la señal más rápida es el correo diario de Cost Anomaly Detection.
+Lo que detiene ese gasto es cerrar la API ([§13](#13-reversión)). Hasta que Task034 active el
+aviso por correo, la señal más rápida es el correo diario de Cost Anomaly Detection. Por eso la
+API no queda abierta sin ese aviso.
 
 ## 11. Gate
 
-Las fases actuales (`red`, `aplicacion` y `reparacion-iam`) solo admiten las altas y la
-corrección que ya se aplicaron. Ninguna cubre `terraform-api` ni una actualización de la
-Lambda.
+Las fases anteriores (`red`, `aplicacion` y `reparacion-iam`) solo admiten las altas y la
+corrección que ya se aplicaron, y no cambian. Ninguna cubre `terraform-api` ni una
+actualización de la Lambda.
 
 **Requisitos comunes, sin cambios:** ZIP reproducible, cero hallazgos de `pip-audit`, cero HIGH
 o CRITICAL con corrección en el ZIP, en Terraform y en el provider, y base de Trivy vigente. El
@@ -260,10 +288,10 @@ Terraform y el provider.
 - Memoria, tiempo máximo, concurrencia, red, rol, runtime y arquitectura quedan igual.
 - Se admiten dos variables más: `BLOG_TRUSTED_PROXY_HOP_COUNT` y `BLOG_ADMIN_ALLOWED_ORIGINS`.
 
-También se amplía la base común. Las huellas de fuentes incluirán `terraform-api` y `api_http`,
-y la versión y el lock se comprobarán en los tres roots. Una prueba demostrará que un hallazgo
-aceptado en S-09 sigue bloqueando el gate. Los cambios posteriores de la API, como el dominio,
-necesitarán su propia fase en la tarea que los haga.
+También se amplía la base común. Las huellas de fuentes incluyen `terraform-api` y `api_http`,
+y la versión y el lock se comprueban en los tres roots. Una prueba demuestra que un hallazgo
+aceptado en S-09 sigue bloqueando el gate. Los cambios posteriores de la API, como el dominio o
+el aviso por correo, necesitarán su propia fase en la tarea que los haga.
 
 ## 12. Condiciones y orden del despliegue
 
@@ -277,7 +305,7 @@ Nada de esto está autorizado todavía. Antes de cualquier plan hacen falta:
    S-09](s09-aceptaciones-temporales.md) no cuentan y no se amplían para desplegar.
 5. Autorización expresa del usuario para cada plan y para cada apply.
 
-Orden propuesto:
+Orden:
 
 1. **Lambda.** Plan, gate `actualizacion-lambda`, autorización, apply y comprobación de
    `/health` y `/ready` por invocación directa. Va primero para no publicar una función con
@@ -286,7 +314,8 @@ Orden propuesto:
 3. **Validación en AWS.** `/health` responde 200; las rutas cerradas responden 404 sin ejecutar
    la Lambda; una ráfaga corta recibe 429; el registro contiene solo los campos aprobados; la API
    se cierra y se reabre.
-4. **Cierre.** La API queda cerrada hasta que Task034 la necesite.
+4. **Cierre.** La API queda cerrada hasta que Task034 la necesite y cumpla el [requisito del
+   aviso por correo](#61-aviso-por-correo-requisito-de-task034).
 
 El plan gratuito de la cuenta termina el 2027-03-15 (**R-47**). Si el despliegue se acerca a esa
 fecha, antes hay que decidir la continuidad de la cuenta.
@@ -304,6 +333,8 @@ Cada acción exige la orden del usuario en ese momento. El cierre de emergencia 
 gate porque solo reduce la exposición, y así no depende de que Terraform esté libre de
 hallazgos ese día. Mientras la API esté cerrada, un plan mostrará esa única diferencia.
 
+Cerrar, comprobar y reabrir necesita solo `apigateway:PATCH` y `apigateway:GET` sobre esa API.
+
 ## 14. Qué puede demostrar el laboratorio
 
 Según el código fuente de Floci 2.3.0. Se confirmará en la fase 2.
@@ -315,23 +346,37 @@ Según el código fuente de Floci 2.3.0. Se confirmará en la fase 2.
 | Ciclo completo, propiedad de los recursos, idempotencia, drift y retirada | La dirección del cliente: Floci siempre envía `127.0.0.1` |
 | Que la configuración se guarda y se lee igual | La evaluación de las alarmas, el permiso de invocación, el TLS y el costo |
 
-## 15. Decisiones pendientes
+## 15. Decisiones aprobadas
 
-| ID | Decisión | Recomendación |
+**Aprobadas por el usuario el 2026-12-27.**
+
+| ID | Decisión | Aprobado |
 | --- | --- | --- |
 | DH-033-1 | Rutas públicas | Solo `/api/v1/*`, `/health` y `/sitemap.xml`. Cerrar `/docs`, `/openapi.json` y `/ready` |
 | DH-033-2 | Límites de peticiones | Los de §4, revisados en Task040 con tráfico real. Con 5 por segundo en lugar de 10, el gasto por abuso baja a la mitad, pero un pico de visitas vería errores antes |
 | DH-033-3 | CORS | Solo en el backend |
 | DH-033-4 | Registro de acceso | 14 días y sin datos personales, aunque impida atribuir un abuso |
-| DH-033-5 | Alarmas | Las dos de §6, sin avisos hasta Task040 |
-| DH-033-6 | R-46 | 0 saltos, fijado de forma explícita en la próxima actualización de la Lambda |
+| DH-033-5 | Alarmas | Las dos de §6, sin avisos en esta tarea. Precisión A |
+| DH-033-6 | R-46 | 0 saltos, fijado de forma explícita en la próxima actualización de la Lambda. Precisión B |
 | DH-033-7 | Dominio | Solo la dirección de AWS. El resto, incluido el proxy de Cloudflare, en Task035 |
-| DH-033-8 | Costo | Aceptar unos USD 33.51 brutos al mes, sabiendo que el límite de peticiones no topa el gasto |
+| DH-033-8 | Costo | Unos USD 33.51 brutos al mes, sabiendo que el límite de peticiones no topa el gasto. Precisión A |
 | DH-033-9 | Gate | Las dos fases de §11, y siempre la Lambda antes que la API |
-| DH-033-10 | Reversión | Cierre de emergencia por comando, con orden del usuario y sin pasar por el gate. No volver al ZIP actual |
+| DH-033-10 | Reversión | Cierre de emergencia por comando, con orden del usuario y sin pasar por el gate. No volver al ZIP actual. Precisión C |
 | DH-033-11 | Estado al terminar | API cerrada desde el fin de la validación hasta Task034 |
-| DH-033-12 | Backend y frontend | Abrir la rama Task033 en los dos para bajar el límite de imágenes a 4 MiB y conservar las pruebas de R-46 |
-| DH-033-13 | Commits | Permitir commits locales durante la fase 2, sin push |
+| DH-033-12 | Backend y frontend | Abrir la rama Task033 en los dos para bajar el límite de imágenes a 4 MiB y conservar las pruebas de R-46. Precisión D |
+| DH-033-13 | Commits | Commits locales durante la fase 2, sin push |
+
+Precisiones del usuario:
+
+- **A.** La API no queda abierta de forma permanente sin al menos un aviso por correo que
+  funcione para las alarmas de peticiones y de 5xx. Es un [requisito de
+  Task034](#61-aviso-por-correo-requisito-de-task034) y no se implementa ahora.
+- **B.** Una prueba offline demuestra que un login escrito con caracteres codificados sigue
+  sujeto a D-09 en el backend.
+- **C.** El runbook incluye los comandos exactos para cerrar la API, comprobar que quedó cerrada y
+  reabrirla, y el permiso IAM mínimo.
+- **D.** El cambio a 4 MiB lleva un mensaje claro en el panel y pruebas en ambos repositorios. Esa
+  rama no modifica Pillow ni las aceptaciones de S-09.
 
 ## 16. Sin verificar
 
@@ -364,6 +409,14 @@ Consultadas el 2026-12-27.
   [API Gateway](https://aws.amazon.com/api-gateway/pricing/) ·
   [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) ·
   [Lambda](https://aws.amazon.com/lambda/pricing/)
+- Aviso por correo: [alarmas y SNS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html) ·
+  [prueba de una alarma](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_SetAlarmState.html) ·
+  [cifrado de tópicos](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html) ·
+  [suscripción por correo](https://docs.aws.amazon.com/sns/latest/dg/sns-email-notifications.html) ·
+  [precios de SNS en us-east-2](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonSNS/current/us-east-2/index.csv),
+  lista del 2026-12-15
+- Permisos de API Gateway: [acciones y condiciones](https://servicereference.us-east-1.amazonaws.com/v1/apigateway/apigateway.json) ·
+  [ejemplos de políticas](https://docs.aws.amazon.com/apigateway/latest/developerguide/security_iam_id-based-policy-examples.html)
 - [Guía de AWS retirada, revisión del 2020-06-26](https://github.com/awsdocs/amazon-api-gateway-developer-guide/blob/49337180d9cce82cb3e9489a3d25e1571d7b3a40/doc_source/api-gateway-pricing.md),
   sobre las peticiones rechazadas
 - [Código del provider 6.72.0](https://github.com/hashicorp/terraform-provider-aws/blob/v6.72.0/internal/service/apigatewayv2/stage.go),

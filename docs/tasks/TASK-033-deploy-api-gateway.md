@@ -5,8 +5,8 @@
 | **Identificador / rama** | `Task/033-Desplegar-API-Gateway` |
 | **Nombre** | Entrada HTTP pública del backend con API Gateway |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | En progreso. Autorizada solo la fase offline. H-033-1 entregado como propuesta, pendiente de aprobación |
-| **Repositorios involucrados** | personal-blog-infra. Backend y frontend solo si se aprueba DH-033-12 |
+| **Estado** | En progreso. Diseño aprobado el 2026-12-27 e implementación offline autorizada. Despliegue bloqueado |
+| **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
 | **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0` |
@@ -35,23 +35,26 @@ Task032 dejó la Lambda desplegada sin entrada pública y separó la API en su p
 `terraform-api`. Esta tarea completa ese root. Task034 publicará el frontend contra la API y
 Task035 le dará dominio.
 
-El usuario autorizó el 2026-12-27 **solo la fase offline**. El despliegue queda bloqueado hasta
-que existan versiones oficiales corregidas de Terraform, del provider de AWS y de Pillow, y hasta
-una autorización expresa.
+El usuario autorizó el 2026-12-27 **solo la fase offline**: primero el diseño y, tras aprobarlo
+ese mismo día, la implementación con commits locales. El despliegue queda bloqueado hasta que
+existan versiones oficiales corregidas de Terraform, del provider de AWS y de Pillow, y hasta una
+autorización expresa.
 
 ## 3. Dentro del alcance
 
 **Fase 1, diseño.**
 
-- [ ] **H-033-1 — Propuesta y decisiones.** [Diseño](../architecture/task033-api-gateway-design.md)
-  entregado con 13 decisiones. Pendiente de aprobación.
+- [x] **H-033-1 — Propuesta y decisiones.** [Diseño](../architecture/task033-api-gateway-design.md)
+  con 13 decisiones, aprobado el 2026-12-27 con cuatro precisiones.
 
-**Fase 2, implementación offline.** Solo después de aprobar H-033-1.
+**Fase 2, implementación offline.** Autorizada el 2026-12-27.
 
 - [ ] **H-033-2 — Módulo de Terraform** con pruebas simuladas.
 - [ ] **H-033-3 — Laboratorio Floci**: ciclo completo con el grafo nuevo.
 - [ ] **H-033-4 — Gate**: fases `api` y `actualizacion-lambda`, con sus pruebas.
-- [ ] **H-033-5 — Runbook** de despliegue y reversión.
+- [ ] **H-033-5 — Runbook** de despliegue, validación y reversión.
+- [ ] **H-033-8 — Backend y frontend**: límite de imágenes de 4 MiB, pruebas de R-46 y prueba del
+  login codificado.
 
 **Fase 3, despliegue.** Bloqueada y sin autorizar.
 
@@ -65,7 +68,10 @@ una autorización expresa.
 - Modificar las aceptaciones temporales de S-09 o usarlas para justificar un despliegue.
 - Dominio, certificado, DNS, HSTS y proxy de Cloudflare: Task035.
 - Frontend publicado: Task034. Migraciones y contenido: Task036.
-- Avisos de alarmas, calibración y pruebas de carga: Task040.
+- El aviso por correo de las alarmas de la API: Task034. Aquí solo se registra el requisito y se
+  propone cómo hacerlo.
+- Avisos de RDS, calibración y pruebas de carga: Task040.
+- Pillow: su actualización es un cambio aparte en el backend.
 - Los contenedores habituales del usuario, sus volúmenes y `.env`.
 
 ## 5. Entregables
@@ -78,7 +84,8 @@ una autorización expresa.
 | Fases nuevas del gate | infra | `scripts/lambda_gate`, `tests/lambda_gate` |
 | Runbook de despliegue y reversión | infra | `docs/runbooks` |
 | Reporte | infra | `docs/task-reports/TASK-033-report.md` |
-| Límite de imágenes y pruebas de R-46, si se aprueba DH-033-12 | backend y frontend | Por definir en la fase 2 |
+| Límite de imágenes, pruebas de R-46 y del login codificado | backend | `app/modules/media`, `tests` |
+| Límite de imágenes con mensaje claro | frontend | `src/services/admin`, `src/features/admin`, `src/pages/admin` |
 
 ## 6. Criterios de aceptación
 
@@ -93,26 +100,29 @@ Fases 1 y 2, offline:
    hallazgo aceptado en S-09.
 5. El runbook cubre despliegue, validación y reversión con comandos exactos.
 6. La matriz de paridad distingue lo ensayado en Floci de lo que solo demuestra AWS.
+7. Un login escrito con caracteres codificados sigue sujeto a D-09 en el backend.
+8. El backend y el panel admiten una imagen de 4 MiB exactos y rechazan un byte más con un mensaje
+   claro.
 
 Fase 3, cuando se autorice:
 
-7. El gate termina con cero hallazgos antes de cada plan.
-8. `/health` responde por HTTPS y las rutas cerradas no ejecutan la Lambda.
-9. El límite de peticiones actúa y el registro contiene solo los campos aprobados.
-10. El cierre y la reapertura se demuestran en AWS.
-11. El costo observado se compara con el estimado.
+9. El gate termina con cero hallazgos antes de cada plan.
+10. `/health` responde por HTTPS y las rutas cerradas no ejecutan la Lambda.
+11. El límite de peticiones actúa y el registro contiene solo los campos aprobados.
+12. El cierre y la reapertura se demuestran en AWS.
+13. El costo observado se compara con el estimado.
 
 ## 7. TDD / Plan test-first
 
-La fase 1 no escribe código. La matriz siguiente es previa a la implementación y se aplica en la
-fase 2. Si se aprueba DH-033-12, los dos últimos casos siguen la
+La fase 1 no escribió código. La matriz siguiente es previa a la implementación y se aplica en la
+fase 2. Los tres últimos casos siguen la
 [estrategia de pruebas del backend](../project-management/BACKEND_TESTING_STRATEGY.md).
 
 ### 7.1 Comportamientos a construir
 
 - La API publica cuatro rutas y rechaza el resto sin ejecutar la Lambda.
 - El gate admite solo el plan exacto de cada fase nueva.
-- El backend y el panel rechazan imágenes mayores de 4 MiB, si se aprueba.
+- El backend y el panel rechazan imágenes mayores de 4 MiB.
 
 ### 7.2 Matriz de casos
 
@@ -130,6 +140,7 @@ fase 2. Si se aprueba DH-033-12, los dos últimos casos siguen la
 | Actualización de la Lambda | Reemplazo, cambio de memoria, red o rol, variable no aprobada o ZIP distinto | Bloqueo con código identificable | Gate, fase `actualizacion-lambda` |
 | Hallazgo aceptado en S-09 | Informe con un HIGH que el baseline acepta | Bloqueo | Gate, requisitos comunes |
 | R-46 | Los siete casos del [diseño §7](../architecture/task033-api-gateway-design.md#7-r-46--saltos-de-proxy-de-confianza) | Los de esa tabla | Backend, integración |
+| Login codificado | La ruta del login con caracteres codificados, en eventos de API Gateway | Comparte el contador de D-09 o responde 404 sin autenticar | Backend, integración |
 | Imagen mayor de 4 MiB | 4 MiB y 4 MiB más 1 byte | La primera se admite y la segunda se rechaza con un mensaje claro | Backend y frontend |
 
 ### 7.3 Tests RED esperados
@@ -179,7 +190,7 @@ carpeta ignorada `tmp/task033/fase1/`.
 
 | # | Riesgo | Impacto | Mitigación |
 | --- | --- | --- | --- |
-| 1 | Abuso de la API que consume el presupuesto | Alto | Límites de peticiones, alarma de ritmo y cierre por comando. La API queda cerrada entre la validación y Task034 |
+| 1 | Abuso de la API que consume el presupuesto | Alto | Límites de peticiones, alarma de ritmo y cierre por comando. La API queda cerrada desde la validación hasta que Task034 tenga el aviso por correo |
 | 2 | Las versiones oficiales corregidas tardan | La tarea queda bloqueada | Fase 2 completa sin AWS. Revisión el 2027-01-02 para Pillow y el 2027-01-15 para el resto |
 | 3 | El plan gratuito termina el 2027-03-15 (**R-47**) | Cierre de la cuenta | Decidir la continuidad antes de desplegar cerca de esa fecha |
 | 4 | Producción sin tablas hasta Task036 | Solo `/health` responde 200. Task034 verá errores 500 | Validar con `/health` y con `/ready` por invocación directa |
@@ -188,8 +199,8 @@ carpeta ignorada `tmp/task033/fase1/`.
 
 ## 12. Decisiones técnicas
 
-DH-033-1 a DH-033-13, en el [diseño §15](../architecture/task033-api-gateway-design.md#15-decisiones-pendientes).
-Todas están en **Propuesta — pendiente de aprobación**. Ninguna cambia un ADR.
+DH-033-1 a DH-033-13, en el [diseño §15](../architecture/task033-api-gateway-design.md#15-decisiones-aprobadas).
+**Aprobadas por el usuario el 2026-12-27**, con las precisiones A a D. Ninguna cambia un ADR.
 
 ## 13. Documentación creada o actualizada
 
@@ -237,11 +248,8 @@ PostgreSQL efímeros propios. No hubo llamadas a la cuenta de AWS.
 
 ## 17. Pasos de validación para el usuario
 
-1. Leer el [diseño](../architecture/task033-api-gateway-design.md), sobre todo §4, §10, §13 y §15.
-2. Responder a las 13 decisiones, todas a la vez o indicando cuáles cambian.
-
-La aprobación del diseño autoriza la fase 2. No autoriza el despliegue ni equivale a aprobar la
-tarea.
+La aprobación del diseño autorizó la fase 2. No autoriza el despliegue ni equivale a aprobar la
+tarea. Los pasos se fijarán al terminar la implementación.
 
 ## 18. Deuda técnica pendiente
 
@@ -250,7 +258,9 @@ Ninguna nueva en la fase 1. Las actualizaciones de Terraform, del provider y de 
 
 ## 19. Próxima tarea
 
-`Task/034-Desplegar-Cloudflare-Pages` — publicar el frontend. No iniciada.
+`Task/034-Desplegar-Cloudflare-Pages` — publicar el frontend. No iniciada. Recibe un requisito del
+usuario: un [aviso por correo](../architecture/task033-api-gateway-design.md#61-aviso-por-correo-requisito-de-task034)
+que funcione antes de dejar la API abierta de forma permanente.
 
 ## 20. Aprobación
 
