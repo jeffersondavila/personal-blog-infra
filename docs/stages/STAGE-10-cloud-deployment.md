@@ -63,10 +63,12 @@ con la aceptación expresa de las excepciones 5, 6 y 8. La etapa pasa a **2/7 �
 en dos AZ, a RDS mediante TLS y a S3. Task033 sigue pendiente.
 [Aprobación de Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
 
-**2026-12-27 — Task033 En progreso, implementación offline.** El usuario aprobó el diseño de
-API Gateway. No hay operaciones en AWS y el despliegue sigue bloqueado.
+**2026-12-28 — Task033 En progreso, fase offline terminada.** El usuario aprobó el diseño de
+API Gateway el 2026-12-27 y la implementación está probada sin AWS. No hay operaciones en AWS y
+el despliegue sigue bloqueado.
 [Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
-[Diseño](../architecture/task033-api-gateway-design.md).
+[Diseño](../architecture/task033-api-gateway-design.md) ·
+[Reporte](../task-reports/TASK-033-report.md).
 
 ## Objetivo
 

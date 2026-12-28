@@ -1,5 +1,15 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-28 (America/Guatemala) — Task033 En progreso, fase offline terminada.**
+Los recursos de API Gateway, las dos fases nuevas del gate, el runbook y el límite de
+imágenes de 4 MiB están implementados y probados sin AWS. Con los informes reales de
+vulnerabilidades, el gate bloquea el despliegue por Pillow, Terraform y el provider.
+Faltan el despliegue y la validación en AWS, que no están autorizados. Avance sin
+cambios: **32/41**, ETAPA 10 **3/7**; **1 En progreso y 8 Pendientes**.
+[Reporte](../task-reports/TASK-033-report.md) ·
+[Runbook](../runbooks/task033-api-gateway.md) ·
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md).
+
 **2026-12-27 (America/Guatemala) — Task033 En progreso, implementación offline.**
 El usuario aprobó el diseño de API Gateway, con sus 13 decisiones y cuatro
 precisiones. Autorizó implementarlo offline: sin plan ni apply contra AWS y sin
@@ -914,7 +924,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **En progreso**, solo la implementación offline. Diseño **aprobado el 2026-12-27**; sin operaciones en AWS y con el despliegue bloqueado. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) |
+| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **En progreso**. Diseño **aprobado el 2026-12-27** y fase offline terminada el 2026-12-28; sin operaciones en AWS y con el despliegue bloqueado. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) · [Reporte](../task-reports/TASK-033-report.md) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 3/7 aprobadas (≈ 43 %)** tras `Task/032`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
@@ -3404,7 +3414,7 @@ Distribución por estado:
 | Estado | Tareas |
 | --- | --- |
 | Pendiente | **8** — Task/034–Task/041 |
-| En progreso | **1** — Task/033, implementación offline |
+| En progreso | **1** — Task/033, fase offline terminada y despliegue bloqueado |
 | Lista para validación | **0** |
 | **Aprobada** | **32** |
 | Bloqueada | 0 |
@@ -3727,7 +3737,7 @@ existentes con controles explícitos:
 | `Task/030-Desplegar-Amazon-S3` | 10 | infra, backend (DEF-030-1) | **Aprobada** (2026-09-29) |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
 | `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | **Aprobada** (2026-12-27) |
-| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | En progreso — implementación offline, despliegue bloqueado |
+| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | En progreso — fase offline terminada, despliegue bloqueado |
 | `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |
 | `Task/036-Publicar-Primer-Contenido` | 10 | backend, frontend (+ infra si **D-24**/**R-44** lo requieren) | Pendiente |

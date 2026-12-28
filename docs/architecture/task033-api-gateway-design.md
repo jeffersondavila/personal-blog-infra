@@ -197,9 +197,14 @@ existían. Aparte, 68 unitarias y de contrato.
 próxima actualización lo fijará de forma explícita. La comprobación en AWS, con 11 accesos
 fallidos que rotan una cabecera falsificada, necesita las tablas de Task036.
 
-Las siete pruebas nuevas se conservan en el backend. A ellas se suma la de un login escrito con
-caracteres codificados, que podría entrar por la ruta general y esquivar el límite del login en
-API Gateway: debe seguir sujeto a D-09.
+Las siete pruebas nuevas se conservan en el backend, en
+`tests/integration/test_acceso_detras_de_api_gateway.py`.
+
+**Login codificado (precisión B).** Un login escrito con caracteres codificados podría entrar por
+la ruta general y esquivar el límite del login en API Gateway. En el backend no gana intentos:
+ocho escrituras distintas comparten el contador de D-09 con la literal, y con el contador agotado
+ninguna entra, ni siquiera con la contraseña correcta. Otras seis que el backend no reconoce como
+login responden 404 sin autenticar.
 
 ## 8. Dominio
 
@@ -219,7 +224,7 @@ La cookie es `SameSite=Lax` y la dirección de AWS pertenece a otro sitio.
 
 ## 9. Límite de subida de imágenes
 
-El panel admite imágenes de hasta 5 MiB. Lambda recibe como máximo 6 MB por petición y API
+El panel admitía imágenes de hasta 5 MiB. Lambda recibe como máximo 6 MB por petición y API
 Gateway envía los archivos en base64, que ocupa un tercio más. Tamaños calculados con un
 evento sintético, frente a un máximo de 6 291 456 bytes:
 
@@ -337,14 +342,16 @@ Cerrar, comprobar y reabrir necesita solo `apigateway:PATCH` y `apigateway:GET` 
 
 ## 14. Qué puede demostrar el laboratorio
 
-Según el código fuente de Floci 2.3.0. Se confirmará en la fase 2.
+La columna izquierda se comprobó el 2026-12-28 con Floci 2.3.0
+([resultados](../task-reports/TASK-033-report.md#5-floci)). La derecha sale del código fuente de esa
+versión.
 
 | Se puede ensayar en Floci | Solo se demuestra en AWS |
 | --- | --- |
 | Las cuatro rutas y el 404 de las cerradas | Los límites: Floci los guarda, pero no los aplica |
 | Cierre y reapertura de la API | El registro de acceso: Floci no lo genera |
 | Ciclo completo, propiedad de los recursos, idempotencia, drift y retirada | La dirección del cliente: Floci siempre envía `127.0.0.1` |
-| Que la configuración se guarda y se lee igual | La evaluación de las alarmas, el permiso de invocación, el TLS y el costo |
+| Que la configuración se guarda y se lee igual, salvo `ip_address_type`, que Floci no devuelve | La evaluación de las alarmas, el permiso de invocación, el TLS y el costo |
 
 ## 15. Decisiones aprobadas
 
@@ -387,9 +394,10 @@ Precisiones del usuario:
   más desfavorable, la API atiende 13 por segundo en total.
 - El código 5xx exacto cuando la Lambda agota su concurrencia.
 - Si una dirección de login escrita con caracteres codificados entra por la ruta general y
-  esquiva el límite del login. D-09 se aplicaría igual.
+  esquiva el límite del login. D-09 se aplica igual, como demuestran las pruebas de §7.
 
-Las tres últimas se comprobarán en la validación en AWS.
+Las tres últimas se comprobarán en la validación en AWS, con los comandos del
+[runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws).
 
 ## 17. Fuentes
 

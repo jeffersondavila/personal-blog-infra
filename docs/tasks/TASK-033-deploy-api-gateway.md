@@ -5,12 +5,12 @@
 | **Identificador / rama** | `Task/033-Desplegar-API-Gateway` |
 | **Nombre** | Entrada HTTP pública del backend con API Gateway |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | En progreso. Diseño aprobado el 2026-12-27 e implementación offline autorizada. Despliegue bloqueado |
+| **Estado** | En progreso. Fases 1 y 2 terminadas sin AWS. La fase 3, el despliegue, está bloqueada y sin autorizar |
 | **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
-| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0` |
-| **Fecha de inicio / actualización** | 2026-12-27 (America/Guatemala) |
+| **SHA base** | Infra `8dfe81b7ad57651544691c99376d491b74463dd0`<br>Backend `1e4796345215724c42716d7933443fb5b6b1dfbb`<br>Frontend `7dce98aff239d61ae3ae15213d9a3f5ebf0fb8ce` |
+| **Fecha de inicio / actualización** | 2026-12-27 / 2026-12-28 (America/Guatemala) |
 
 ## 0. Preparación Git
 
@@ -18,10 +18,10 @@
 | --- | --- | --- |
 | 1 | `main == origin/main` | Sí, tras `fetch --prune` y `pull --ff-only` |
 | 2 | Árbol limpio antes de crear la rama | Sí, en los tres repositorios |
-| 3 | Rama creada desde `main` | Sí, solo en infra |
-| 4 | `HEAD == main` justo después de crearla | Sí, `8dfe81b` |
+| 3 | Rama creada desde `main` | Sí. Infra en la fase 1; backend y frontend en la fase 2 |
+| 4 | `HEAD == main` justo después de crearla | Sí, en los tres repositorios |
 
-La rama no existía en `origin`. Backend y frontend siguen en `main`, sin rama ni cambios.
+La rama no existía en `origin` en ninguno de los tres repositorios.
 
 ## 1. Objetivo
 
@@ -49,11 +49,11 @@ autorización expresa.
 
 **Fase 2, implementación offline.** Autorizada el 2026-12-27.
 
-- [ ] **H-033-2 — Módulo de Terraform** con pruebas simuladas.
-- [ ] **H-033-3 — Laboratorio Floci**: ciclo completo con el grafo nuevo.
-- [ ] **H-033-4 — Gate**: fases `api` y `actualizacion-lambda`, con sus pruebas.
-- [ ] **H-033-5 — Runbook** de despliegue, validación y reversión.
-- [ ] **H-033-8 — Backend y frontend**: límite de imágenes de 4 MiB, pruebas de R-46 y prueba del
+- [x] **H-033-2 — Módulo de Terraform** con pruebas simuladas.
+- [x] **H-033-3 — Laboratorio Floci**: ciclo completo con el grafo nuevo.
+- [x] **H-033-4 — Gate**: fases `api` y `actualizacion-lambda`, con sus pruebas.
+- [x] **H-033-5 — [Runbook](../runbooks/task033-api-gateway.md)** de despliegue, validación y reversión.
+- [x] **H-033-8 — Backend y frontend**: límite de imágenes de 4 MiB, pruebas de R-46 y prueba del
   login codificado.
 
 **Fase 3, despliegue.** Bloqueada y sin autorizar.
@@ -82,8 +82,8 @@ autorización expresa.
 | Módulo y root de la API | infra | `terraform/modulos/api_http`, `terraform-api` |
 | Laboratorio adaptado | infra | `scripts/laboratorio` |
 | Fases nuevas del gate | infra | `scripts/lambda_gate`, `tests/lambda_gate` |
-| Runbook de despliegue y reversión | infra | `docs/runbooks` |
-| Reporte | infra | `docs/task-reports/TASK-033-report.md` |
+| Runbook de despliegue y reversión | infra | [docs/runbooks/task033-api-gateway.md](../runbooks/task033-api-gateway.md) |
+| Reporte | infra | [docs/task-reports/TASK-033-report.md](../task-reports/TASK-033-report.md) |
 | Límite de imágenes, pruebas de R-46 y del login codificado | backend | `app/modules/media`, `tests` |
 | Límite de imágenes con mensaje claro | frontend | `src/services/admin`, `src/features/admin`, `src/pages/admin` |
 
@@ -173,18 +173,40 @@ Las pruebas actuales de `terraform-api`, del laboratorio, del gate y de segurida
 
 ## 9. Comandos de validación
 
-Los de la fase 2 se fijarán con la implementación. Los de despliegue irán en el runbook. En la
-fase 1 el usuario puede revisar los cambios con:
+Desde `C:\Users\jeffe\Downloads\Blog_Personal`, en PowerShell. Ninguno llama a AWS ni lee `.env`.
 
 ```powershell
-git -C personal-blog-infra status --short
-git -C personal-blog-infra diff
+$env:PYTHONUTF8 = '1'
+$Terraform = '<ruta del terraform.exe 1.17.1 verificado>'
+
+# infra: gate, laboratorio y root de la API
+Push-Location personal-blog-infra
+python -B -m unittest discover -s tests/lambda_gate
+python -B -m unittest discover -s tests/laboratorio -p 'test_*.py'
+& $Terraform -chdir=terraform-api init -backend=false -lockfile=readonly
+& $Terraform -chdir=terraform-api validate
+& $Terraform -chdir=terraform-api test
+Pop-Location
+
+# frontend
+Push-Location personal-blog-frontend
+npm run lint
+npm run typecheck
+npm run test:run
+Pop-Location
 ```
+
+El backend necesita PostgreSQL y MinIO de prueba, como explica la sección 10 de su `README.md`. Los
+comandos de despliegue, validación y reversión están en el
+[runbook](../runbooks/task033-api-gateway.md) y exigen autorización.
 
 ## 10. Evidencia esperada
 
-Fase 1: este documento, el diseño y los resultados de §15. Los scripts y salidas están en la
-carpeta ignorada `tmp/task033/fase1/`.
+- Fase 1: el diseño y los resultados de §15.
+- Fase 2: el [reporte](../task-reports/TASK-033-report.md). Los scripts y las salidas completas están
+  en la carpeta ignorada `tmp/task033/`.
+- Fase 3: lo que solo se comprueba en AWS, en el
+  [reporte §6](../task-reports/TASK-033-report.md#6-lo-que-solo-se-podrá-comprobar-en-aws).
 
 ## 11. Riesgos
 
@@ -204,25 +226,60 @@ DH-033-1 a DH-033-13, en el [diseño §15](../architecture/task033-api-gateway-d
 
 ## 13. Documentación creada o actualizada
 
-- Esta ficha y el [diseño](../architecture/task033-api-gateway-design.md): nuevos.
-- [STATUS](../project-management/STATUS.md), [ROADMAP](../project-management/ROADMAP.md) y
-  [STAGE-10](../stages/STAGE-10-cloud-deployment.md): inicio de la tarea. STATUS añade además la
-  propuesta para R-46.
+- Nuevos: esta ficha, el [diseño](../architecture/task033-api-gateway-design.md), el
+  [runbook](../runbooks/task033-api-gateway.md) y el [reporte](../task-reports/TASK-033-report.md).
+- Estado: [STATUS](../project-management/STATUS.md), [ROADMAP](../project-management/ROADMAP.md) y
+  [STAGE-10](../stages/STAGE-10-cloud-deployment.md).
+- Límite de 4 MiB: [contratos de API](../architecture/api-contracts.md),
+  [fronteras de seguridad](../architecture/security-boundaries.md) y
+  [modelo de contenido](../product/CONTENT_MODEL.md).
+- CORS solo en el backend: [mapa local a nube](../architecture/local-to-cloud-mapping.md) y
+  [entorno local](../runbooks/local-environment.md).
+- Decisiones y arquitectura: [decisiones abiertas](../architecture/open-decisions.md),
+  [arquitectura de producción](../architecture/target-production-architecture.md) y
+  [paridad local](../architecture/aws-local-parity.md).
+- Runbooks: el [índice](../runbooks/README.md) y la
+  [retirada del laboratorio](../runbooks/deployment-destroy.md).
 
 ## 14. Archivos modificados
 
-| Repositorio | Archivo | Acción |
+Además de los documentos de §13:
+
+| Repositorio | Archivos | Acción |
 | --- | --- | --- |
-| infra | `docs/tasks/TASK-033-deploy-api-gateway.md` | Creado |
-| infra | `docs/architecture/task033-api-gateway-design.md` | Creado |
-| infra | `docs/project-management/STATUS.md` | Modificado |
-| infra | `docs/project-management/ROADMAP.md` | Modificado |
-| infra | `docs/stages/STAGE-10-cloud-deployment.md` | Modificado |
+| infra | `terraform/modulos/api_http/*.tf`, `terraform-api/*.tf`, sus archivos de entorno y sus dos archivos de pruebas | Modificados. `grafo.tftest.hcl` es nuevo |
+| infra | `terraform/entornos/`: valores de local y de producción | Modificados |
+| infra | `scripts/laboratorio/{inventario,laboratorio,verificacion}.py` | Modificados |
+| infra | `scripts/lambda_gate/{gate,plan}.py` | Modificados |
+| infra | `scripts/lambda_gate/{actualizacion,api}.py` | Creados |
+| infra | `tests/laboratorio/test_frontera_de_la_api.py`, tres archivos de pruebas en `tests/lambda_gate/` y un plan de ejemplo | Creados |
+| infra | `tests/laboratorio/{drift_observado,test_drift_del_destino,test_separacion_api,test_topologia_de_roots}.py` | Modificados |
+| backend | `app/modules/media/domain/validacion.py`, `app/shared/security/http.py` | Modificados: 4 MiB |
+| backend | `app/lambda_handler.py`, `app/modules/media/application/administracion.py`, `tests/eventos_lambda.py` | Modificados: solo comentarios |
+| backend | `tests/integration/test_acceso_detras_de_api_gateway.py` | Creado |
+| backend | Tres archivos de pruebas de imágenes | Modificados |
+| frontend | `src/pages/admin/MediaAdminPage.tsx`, `src/features/admin/errores.ts`, `src/services/admin/{media,index}.ts` | Modificados |
+| frontend | `src/pages/admin/formularios.test.tsx` | Modificado |
 
 ## 15. Resultado de pruebas
 
-Fase 1, 2026-12-27. Todo se ejecutó en local, sobre una copia exportada de `main` del backend y con
-PostgreSQL efímeros propios. No hubo llamadas a la cuenta de AWS.
+**Fase 2, 2026-12-28.** Pasan todas las pruebas. Las cifras, los fallos iniciales y las
+comprobaciones con defectos introducidos están en el
+[reporte](../task-reports/TASK-033-report.md).
+
+| Prueba | Resultado |
+| --- | --- |
+| Terraform de la API, con provider simulado | **19 aprobadas** |
+| Gate | **68 aprobadas**. Con los informes reales de vulnerabilidades, las dos fases bloquean |
+| Laboratorio | **382 aprobadas** |
+| Ciclo completo en Floci | **Terminado con código 0** |
+| Runbook contra Floci | **20 de 20 bloques** ejecutados |
+| Backend, suite completa | **2044 aprobadas** |
+| Frontend, suite completa | **709 aprobadas** |
+| Pasos de CI reproducidos en local | **Pasan todos** los de infra y backend. En frontend falla `npm audit` |
+
+**Fase 1, 2026-12-27.** En local, sobre una copia de `main` del backend y con PostgreSQL efímeros
+propios. No hubo llamadas a la cuenta de AWS.
 
 | Prueba | Resultado |
 | --- | --- |
@@ -235,26 +292,45 @@ PostgreSQL efímeros propios. No hubo llamadas a la cuenta de AWS.
 
 ## 16. Problemas encontrados
 
+Los de la fase 2 están en el
+[reporte §8](../task-reports/TASK-033-report.md#8-problemas-encontrados). El más importante: el CI
+del frontend falla en `npm audit`, con o sin esta rama. Los de la fase 1:
+
 - **STATUS describía mal R-46.** Decía que detrás de API Gateway el backend vería la dirección del
   proxy. No ocurre con Mangum, que entrega la dirección del cliente. Se añadió la precisión.
 - **La comprobación de R-46 en AWS pasa a Task036.** El login necesita tablas que producción aún no
   tiene.
 - **El módulo `registro` no sirve para la API.** Su nombre está fijado a `/aws/lambda/`. El grupo
-  de acceso irá en `api_http`.
+  de acceso está en `api_http`.
 - **La alarma de conexiones de RDS no puede activarse.** Su umbral es 100 y el máximo real es 79.
   Ya está asignada a Task040.
 - **STATUS cuenta 5 decisiones abiertas e incluye D-12**, que se resolvió con Task032. El registro
-  de [decisiones](../architecture/open-decisions.md) indica 4. No se corrigió en esta fase.
+  de [decisiones](../architecture/open-decisions.md) indica 4. No se corrigió: queda por decidir.
 
 ## 17. Pasos de validación para el usuario
 
 La aprobación del diseño autorizó la fase 2. No autoriza el despliegue ni equivale a aprobar la
-tarea. Los pasos se fijarán al terminar la implementación.
+tarea. Para validar esta fase:
+
+1. Leer el [reporte](../task-reports/TASK-033-report.md) y, en el
+   [runbook §7](../runbooks/task033-api-gateway.md#7-cerrar-la-api-comprobarlo-y-reabrirla), los
+   comandos para cerrar la API.
+2. Revisar los commits de la rama en los tres repositorios.
+3. Repetir los comandos de §9.
+4. En el entorno local, reconstruido con estas ramas, subir una imagen de más de 4 MiB desde el
+   panel y comprobar el aviso.
 
 ## 18. Deuda técnica pendiente
 
-Ninguna nueva en la fase 1. Las actualizaciones de Terraform, del provider y de Pillow siguen en su
-[mantenimiento](../architecture/s09-aceptaciones-temporales.md).
+- El CI del frontend falla en `npm audit` por avisos publicados después de su última ejecución. No
+  los causa esta rama. El alcance y el arreglo ensayado están en el
+  [reporte §8](../task-reports/TASK-033-report.md#8-problemas-encontrados).
+- Las actualizaciones de Terraform, del provider y de Pillow, que bloquean la fase 3, siguen en su
+  [mantenimiento](../architecture/s09-aceptaciones-temporales.md).
+- El aviso por correo que exige Task034, con su propuesta y su costo en el
+  [diseño §6.1](../architecture/task033-api-gateway-design.md#61-aviso-por-correo-requisito-de-task034).
+- El [runbook de retirada](../runbooks/deployment-destroy.md) conserva instrucciones de cuando el
+  laboratorio tenía dos roots. Una nota indica qué cambia con cuatro.
 
 ## 19. Próxima tarea
 
