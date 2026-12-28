@@ -1,4 +1,4 @@
-# Plantilla, SIN CREDENCIALES. Requiere backend generado y revision de Task033.
+# Plantilla, SIN CREDENCIALES. Requiere backend generado y autorizacion del despliegue.
 # Key exclusiva de API; no reutilizar application/media ni el state de Lambda.
 bucket              = "REPLACE_WITH_REVIEWED_STATE_BUCKET"
 key                 = "application/api/terraform.tfstate"

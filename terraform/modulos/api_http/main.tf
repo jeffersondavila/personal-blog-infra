@@ -11,30 +11,75 @@
 #   proyecto no usa nada exclusivo de v1. El adaptador de Task/023 traduce el
 #   payload format 2.0, que es el de v2.
 #
-# Los cuatro recursos y su razon
-#   api          - el contenedor logico de la API
+# Diseno aprobado el 2026-12-27: docs/architecture/task033-api-gateway-design.md
+#   api          - el contenedor logico de la API, sin CORS: es del backend
 #   integration  - AWS_PROXY: entrega el evento entero al handler, sin plantillas
-#   route        - $default: toda ruta va a la misma integracion, porque quien
-#                  enruta de verdad es FastAPI dentro de la funcion
-#   stage        - el despliegue al que se llega por HTTP
+#   route        - solo las rutas publicadas; lo demas recibe 404 sin ejecutar
+#                  la funcion. Dentro de ellas enruta FastAPI
+#   stage        - $default, con los limites de peticiones y el registro de acceso
 #   permission   - sin ella API Gateway no puede invocar la funcion
+#   log group    - el registro de acceso, con retencion declarada desde el inicio
+#   alarmas      - errores 5xx y ritmo de peticiones, sin avisos hasta Task/034
 #
-# ESTE ES EL CAMINO CRITICO DEL PROYECTO
-#   La suite oficial de compatibilidad del emulador NO cubre aws_lambda_function
-#   ni los recursos aws_apigatewayv2_* ni aws_cloudwatch_log_group
-#   (aws-local-parity.md 6.8, riesgo R-25). Que esta combinacion funcione es
-#   exactamente lo que Task/025 tiene que demostrar, no algo que se pueda dar por
-#   supuesto.
-#
-# SOLO LABORATORIO: el stage por omision y la ruta $default simplifican la
-# validacion local. La decision de stage y base path de PRODUCCION es de
-# Task/033. Esto no la anticipa.
+# El emulador guarda los limites y la configuracion del registro, pero no los
+# aplica. Que actuen de verdad solo lo demuestra AWS (aws-local-parity.md §7).
 # ---------------------------------------------------------------------------
+
+locals {
+  rutas = {
+    api     = "ANY /api/v1/{proxy+}"
+    login   = "POST /api/v1/admin/auth/login"
+    salud   = "GET /health"
+    sitemap = "GET /sitemap.xml"
+  }
+
+  # Rutas con limite propio. El resto usa el general, que es el del stage.
+  limites_propios = {
+    (local.rutas.login)   = var.limites.login
+    (local.rutas.salud)   = var.limites.auxiliares
+    (local.rutas.sitemap) = var.limites.auxiliares
+  }
+
+  # `routeKey` dice que ruta de arriba se uso, no lo que escribio el visitante.
+  # Sin IP, User-Agent, ruta concreta, parametros, cabeceras, cookies ni cuerpo.
+  campos_del_registro = {
+    peticion             = "$context.requestId"
+    fecha                = "$context.requestTime"
+    metodo               = "$context.httpMethod"
+    ruta                 = "$context.routeKey"
+    protocolo            = "$context.protocol"
+    estado               = "$context.status"
+    bytes                = "$context.responseLength"
+    latencia_ms          = "$context.responseLatency"
+    integracion_ms       = "$context.integrationLatency"
+    integracion_estado   = "$context.integration.status"
+    integracion_peticion = "$context.integration.requestId"
+    integracion_error    = "$context.integrationErrorMessage"
+    error                = "$context.error.responseType"
+  }
+
+  alarmas = {
+    "5xx" = {
+      metrica = "5xx", periodo = 300, puntos = 1, umbral = 5
+      razon   = "Cinco o mas respuestas 5xx en cinco minutos: fallan la API o la funcion, tambien por falta de concurrencia."
+    }
+    peticiones = {
+      metrica = "Count", periodo = 3600, puntos = 3, umbral = 625
+      razon   = "625 o mas peticiones por hora durante tres horas seguidas: ese ritmo agota el margen mensual del presupuesto."
+    }
+  }
+}
 
 resource "aws_apigatewayv2_api" "backend" {
   name          = var.nombre
   protocol_type = "HTTP"
   description   = "Puerta de entrada HTTP del backend del blog."
+
+  ip_address_type = "ipv4"
+
+  # Explicito para que un cierre de emergencia hecho por comando aparezca como
+  # diferencia en el siguiente plan, en lugar de pasar inadvertido.
+  disable_execute_api_endpoint = false
 }
 
 resource "aws_apigatewayv2_integration" "backend" {
@@ -50,29 +95,91 @@ resource "aws_apigatewayv2_integration" "backend" {
   timeout_milliseconds   = var.timeout_ms
 }
 
-# Ruta comodin: FastAPI ya enruta. Declarar aqui cada ruta del backend
-# duplicaria el enrutado en dos sitios que se desincronizarian.
-resource "aws_apigatewayv2_route" "predeterminada" {
+resource "aws_apigatewayv2_route" "publicada" {
+  for_each = local.rutas
+
   api_id    = aws_apigatewayv2_api.backend.id
-  route_key = "$default"
+  route_key = each.value
   target    = "integrations/${aws_apigatewayv2_integration.backend.id}"
+
+  # Sin autorizador: la sesion del panel la comprueba el backend.
+  authorization_type = "NONE"
+}
+
+# El grupo se crea aqui y no en el modulo `registro`, que fija el prefijo de
+# Lambda. Si lo creara el servicio, naceria con retencion infinita.
+resource "aws_cloudwatch_log_group" "acceso" {
+  name              = "/aws/apigateway/${var.nombre}"
+  retention_in_days = 14
 }
 
 resource "aws_apigatewayv2_stage" "principal" {
   api_id      = aws_apigatewayv2_api.backend.id
-  name        = var.nombre_del_stage
+  name        = "$default"
   auto_deploy = true
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.acceso.arn
+    format          = jsonencode(local.campos_del_registro)
+  }
+
+  # Las dos cifras van siempre juntas: el provider envia 0 por la que falte y la
+  # ruta rechazaria todo con 429.
+  default_route_settings {
+    throttling_burst_limit   = var.limites.general.rafaga
+    throttling_rate_limit    = var.limites.general.por_segundo
+    detailed_metrics_enabled = false
+  }
+
+  dynamic "route_settings" {
+    for_each = local.limites_propios
+    content {
+      route_key                = route_settings.key
+      throttling_burst_limit   = route_settings.value.rafaga
+      throttling_rate_limit    = route_settings.value.por_segundo
+      detailed_metrics_enabled = false
+    }
+  }
+
+  # API Gateway rechaza el limite de una ruta que todavia no existe.
+  depends_on = [aws_apigatewayv2_route.publicada]
 }
 
 # Politica de recurso de la funcion: sin ella la invocacion falla con 500 y el
 # motivo no aparece en los logs de la funcion, porque la funcion no llega a
 # ejecutarse.
 #
-# `source_arn` acota quien puede invocar: esta API y ninguna otra.
+# `source_arn` acota quien puede invocar: este stage de esta API y ningun otro.
 resource "aws_lambda_permission" "api" {
   statement_id  = "PermitirInvocacionDesdeApiGateway"
   action        = "lambda:InvokeFunction"
   function_name = var.nombre_de_la_funcion
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_apigatewayv2_api.backend.execution_arn}/*/*"
+  source_arn    = "${aws_apigatewayv2_stage.principal.execution_arn}/*"
+}
+
+# `actions_enabled = false` deja explicito que no avisan a nadie. El aviso por
+# correo es un requisito de Task/034, con su propia revision.
+resource "aws_cloudwatch_metric_alarm" "this" {
+  for_each = local.alarmas
+
+  alarm_name          = "${var.nombre}-${each.key}"
+  alarm_description   = each.value.razon
+  namespace           = "AWS/ApiGateway"
+  metric_name         = each.value.metrica
+  dimensions          = { ApiId = aws_apigatewayv2_api.backend.id }
+  statistic           = "Sum"
+  period              = each.value.periodo
+  evaluation_periods  = each.value.puntos
+  datapoints_to_alarm = each.value.puntos
+  threshold           = each.value.umbral
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+
+  # Una API sin visitas no publica datos y no esta fallando.
+  treat_missing_data = "notBreaching"
+
+  actions_enabled           = false
+  alarm_actions             = []
+  ok_actions                = []
+  insufficient_data_actions = []
 }

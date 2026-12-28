@@ -13,7 +13,14 @@ output "nombre_del_stage" {
   description = "Stage desplegado."
 }
 
-output "arn_de_ejecucion" {
-  value       = aws_apigatewayv2_api.backend.execution_arn
-  description = "ARN de ejecucion, base del source_arn del permiso de invocacion."
+output "limites_por_ruta" {
+  description = "Limites que recibe el stage, para comprobar lo que transporta el root. `$default` es el general."
+  value = tomap(merge(
+    { for general in aws_apigatewayv2_stage.principal.default_route_settings : "$default" => {
+      rafaga = general.throttling_burst_limit, por_segundo = general.throttling_rate_limit
+    } },
+    { for propio in aws_apigatewayv2_stage.principal.route_settings : propio.route_key => {
+      rafaga = propio.throttling_burst_limit, por_segundo = propio.throttling_rate_limit
+    } },
+  ))
 }
