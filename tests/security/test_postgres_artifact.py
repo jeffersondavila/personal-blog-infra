@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import os
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -123,3 +126,51 @@ class PostgresArtifactTests(unittest.TestCase):
         packages.pop()
         with self.assertRaisesRegex(ValueError, "inventario"):
             artifact.verify_report(report, self.config, self.identity["config"])
+
+
+@unittest.skipUnless(shutil.which("sh"), "requiere una shell POSIX")
+class PostgresRecipeDateTests(unittest.TestCase):
+    """El RUN real de la receta, con un `apk` simulado que crea cuentas como lo haría `adduser` en otro día.
+
+    El 2026-12-28 UTC la CI de `main` obtuvo un manifiesto distinto del aprobado la víspera: busybox crea la cuenta
+    `klogd` y `/etc/shadow` guardaba el día de la construcción. Dos construcciones del mismo día no lo detectan.
+    """
+
+    USERS = "root:*::0:::::\npostgres:!:20678:0:99999:7:::\n"
+
+    def run_recipe(self, after):
+        """Ejecuta el RUN suponiendo que `apk add` deja `after` en `/etc/shadow`."""
+        dockerfile = (artifact.RECIPE / "Dockerfile").read_text(encoding="utf-8")
+        (instruction,) = re.findall(r"^RUN ((?:.*\\\n)*.*)$", dockerfile, re.M)
+        script = re.sub(r"^(?:--\S+ )+", "", instruction.replace("\\\n", ""))
+        script = script.replace("/offline-apks", '"$APKS"').replace("/etc/shadow", '"$SHADOW"')
+        fake_apk = 'apk() { [ "$1" = verify ] || printf %s "$AFTER" > "$SHADOW"; }; '
+        with tempfile.TemporaryDirectory() as scratch:
+            shadow = Path(scratch) / "shadow"
+            shadow.write_bytes(self.USERS.encode())
+            shadow.chmod(0o640)
+            mode = shadow.stat().st_mode
+            result = subprocess.run(["sh", "-c", fake_apk + script], capture_output=True, check=False,
+                                    env={**os.environ, "AFTER": after, "SHADOW": shadow.as_posix(),
+                                         "APKS": (artifact.RECIPE / "apks").as_posix()})
+            self.assertEqual(shadow.stat().st_mode, mode)
+            return result.returncode, shadow.read_bytes().decode()
+
+    def test_the_build_day_does_not_reach_the_image(self):
+        epoch_day = artifact.MANIFEST["source_date_epoch"] // 86400
+        for build_day in (20814, 20815, 21915):
+            with self.subTest(build_day=build_day):
+                self.assertEqual(self.run_recipe(self.USERS + f"klogd:!:{build_day}:0:99999:7:::\n"),
+                                 (0, self.USERS + f"klogd:!:{epoch_day}:0:99999:7:::\n"))
+
+    def test_any_other_account_change_fails_the_build(self):
+        klogd = "klogd:!:20815:0:99999:7:::\n"
+        for name, after in {
+            "sin klogd": self.USERS,
+            "klogd con otro formato": self.USERS + klogd.replace("!", "*"),
+            "klogd sin fecha": self.USERS + klogd.replace("20815", ""),
+            "otra cuenta nueva con la fecha del día": self.USERS + klogd + klogd.replace("klogd", "otra"),
+            "una cuenta existente con la fecha del día": self.USERS.replace("20678", "20815") + klogd,
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.run_recipe(after)[0], 0)

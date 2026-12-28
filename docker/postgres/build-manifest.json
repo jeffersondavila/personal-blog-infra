@@ -17,7 +17,7 @@
   "buildkit_image": "moby/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8",
   "source_date_epoch": 1795478400,
   "build_tag": "personal-blog-postgres:17.11-alpine3.24-s09",
-  "dockerfile_sha256": "3435f5c9d8ebb51b398f74c54b95701d87aad34b16e14e370fdc328db753bd1b",
+  "dockerfile_sha256": "0325c050b21ece78f85bd93300576119826c4de8c2e7b7b344544e5bf771517c",
   "packages": {
     "busybox-1.37.0-r35.apk": {
       "source": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk",
@@ -207,9 +207,9 @@
     "zstd-libs": "1.5.7-r2"
   },
   "candidate_oci": {
-    "sha256": "500e759bffc26925b18e01e67e336a1e2fa5e10e6a11bceead9a3587c27c785a",
-    "manifest": "sha256:f766e347e7c21bb8c6be03acbd418bba1acfd5744d48367bbddb7e6184605d66",
-    "config": "sha256:23a5abd0d70931c768a290da9ab34a19892a9bdc723a8a32199820c68b97ccc6"
+    "sha256": "ab409bcc54f2407a52fa5ba33cd525e4cda99d9bf51637585d37c7fef5b40750",
+    "manifest": "sha256:af955c978fa87da2b92a343f2cb63ef59bed7e3d21f565c9dcc303cfb000a576",
+    "config": "sha256:18e5d0f0494c5a14387f29cf54d2d0907b01238c48fe688eda48f74f8de1c62f"
   },
   "oras": {
     "version": "1.4.0",

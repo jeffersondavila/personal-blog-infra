@@ -34,7 +34,7 @@ python scripts/postgres/artifact.py build --output $postgresOutput --load
 ```
 
 El directorio padre debe existir. `--load` importa el candidato verificado al
-almacén local. Compose exige su ID `sha256:f766e347e7c21bb8c6be03acbd418bba1acfd5744d48367bbddb7e6184605d66`
+almacén local. Compose exige su ID `sha256:af955c978fa87da2b92a343f2cb63ef59bed7e3d21f565c9dcc303cfb000a576`
 y `pull_policy: never`. Aplicar el nuevo Compose a un PostgreSQL existente
 reemplaza su contenedor y requiere autorización aparte. Para reanudar los
 contenedores existentes usa el [arranque por servicios](../../docs/runbooks/local-environment.md#4-arranque).
@@ -49,6 +49,13 @@ Trivy escanea ese layout OCI. Antes de S-09 se comprueban su config digest, Diff
 y los 45 paquetes del informe. Si falta la base o difiere alguna identidad, el
 paso falla. [Release y checksums de ORAS](https://github.com/oras-project/oras/releases/tag/v1.4.0) ·
 [Workflow](../../.github/workflows/ci-infra.yml).
+
+El resultado no depende del día. Al actualizarse, `busybox` crea la cuenta `klogd` y
+anota en `/etc/shadow` el día de la construcción. `rewrite-timestamp` solo normaliza
+las fechas de los archivos, no su contenido. La receta fija ese campo en 20781, el
+día de `SOURCE_DATE_EPOCH`, y falla si falta la línea o cambia cualquier otra cuenta.
+Antes de aprobar un hash nuevo, compara construcciones de días UTC distintos: dos del
+mismo día coinciden aunque el contenido dependa de la fecha.
 
 Para un ensayo offline con la base ya custodiada se puede proporcionar explícitamente
 un `--base-layout` que supere las mismas verificaciones de digests. `extract-base`
@@ -164,7 +171,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Falló la verificación del OCI base' }
 
 4. Registra visibilidad, tag, digest y verificación de manifiesto, config y capas.
    Prueba la ruta normal autenticada desde un entorno limpio y exige el manifiesto
-   final `sha256:f766e347e7c21bb8c6be03acbd418bba1acfd5744d48367bbddb7e6184605d66`
+   final `sha256:af955c978fa87da2b92a343f2cb63ef59bed7e3d21f565c9dcc303cfb000a576`
    y el hash completo del archivo. La ejecución alojada depende de que el workflow
    llegue a GitHub mediante el flujo Git habitual y autorizado. Se dispara en
    `push` o `pull_request`. La prueba local con Ubuntu y una copia OCI a OCI
