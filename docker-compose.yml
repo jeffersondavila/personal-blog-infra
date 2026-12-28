@@ -51,7 +51,7 @@ services:
   # -------------------------------------------------------------------------
   postgres:
     # Se carga con scripts/postgres/artifact.py tras verificar el OCI fijado.
-    image: "sha256:f766e347e7c21bb8c6be03acbd418bba1acfd5744d48367bbddb7e6184605d66"
+    image: "sha256:af955c978fa87da2b92a343f2cb63ef59bed7e3d21f565c9dcc303cfb000a576"
     platform: linux/amd64
     pull_policy: never
     container_name: ${COMPOSE_PROJECT_NAME:-personal-blog-local}-postgres
