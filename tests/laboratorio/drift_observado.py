@@ -13,6 +13,10 @@ emulador ya devuelve `enabled_cloudwatch_logs_exports`,
 `engine_lifecycle_support`, `max_allocated_storage` y el `KeyId`/`Tier` de SSM,
 y `latest_restorable_time` avanza como en AWS.
 
+Ampliado con el ciclo del 2026-12-28 (Terraform 1.17.1, provider 6.72.0; Task/033),
+el primero completo desde que Task/032 creo el endpoint privado de SSM: su grupo de
+seguridad y las dos reglas que lo unen con `sg-lambda`.
+
 No es un archivo de pruebas: `unittest discover -p 'test_*.py'` no lo recoge.
 Lo comparten las regresiones que necesitan el mismo plan.
 """
@@ -26,6 +30,7 @@ from typing import Any
 SG_ADMIN = "sg-0a0a0a0a0a0a0a0a0"
 SG_LAMBDA = "sg-0b1b1b1b1b1b1b1b1"
 SG_RDS = "sg-0c2c2c2c2c2c2c2c2"
+SG_SSM = "sg-0d3d3d3d3d3d3d3d3"
 LISTA_DE_PREFIJOS_S3 = "pl-0000aaaa"
 
 #: Instante en que el laboratorio evaluo el segundo plan (Floci 2.3.0, 2026-10-24).
@@ -39,6 +44,7 @@ PARAMETRO_SSM = "module.base_de_datos.aws_ssm_parameter.contrasena_master"
 GRUPO_ADMIN = "module.red.aws_security_group.admin"
 GRUPO_LAMBDA = "module.red.aws_security_group.lambda"
 GRUPO_RDS = "module.red.aws_security_group.rds"
+GRUPO_SSM = "module.red.aws_security_group.endpoint_ssm"
 
 #: La salida 0.0.0.0/0 que AWS crea en todo grupo nuevo. Floci 2.1.0 no aplica
 #: `RevokeSecurityGroupEgress`, asi que sigue en el state antes Y despues del
@@ -142,6 +148,14 @@ REGLAS_SEPARADAS = [
         descripcion="PostgreSQL desde la Lambda de aplicacion", puerto=5432,
         referenciado=SG_LAMBDA,
     ),
+    regla_separada(
+        "lambda_a_ssm", "egress", grupo=SG_LAMBDA,
+        descripcion="HTTPS de sg-lambda hacia el endpoint SSM", puerto=443, referenciado=SG_SSM,
+    ),
+    regla_separada(
+        "ssm_desde_lambda", "ingress", grupo=SG_SSM,
+        descripcion="HTTPS hacia SSM desde sg-lambda", puerto=443, referenciado=SG_LAMBDA,
+    ),
 ]
 
 
@@ -185,6 +199,9 @@ def _drift_observado() -> list[dict[str, Any]]:
         "HTTPS hacia S3 por el gateway endpoint", 443, lista=LISTA_DE_PREFIJOS_S3
     )
     regla_lambda_a_rds = regla_en_linea("PostgreSQL hacia RDS", 5432, grupo=SG_RDS)
+    regla_lambda_a_ssm = regla_en_linea(
+        "HTTPS de sg-lambda hacia el endpoint SSM", 443, grupo=SG_SSM
+    )
     return [
         _entrada(
             INSTANCIA,
@@ -214,7 +231,9 @@ def _drift_observado() -> list[dict[str, Any]]:
             _grupo(SG_LAMBDA, ingress=[], egress=[SALIDA_POR_OMISION]),
             _grupo(
                 SG_LAMBDA, ingress=[],
-                egress=[SALIDA_POR_OMISION, regla_lambda_a_s3, regla_lambda_a_rds],
+                egress=[
+                    SALIDA_POR_OMISION, regla_lambda_a_ssm, regla_lambda_a_s3, regla_lambda_a_rds,
+                ],
             ),
         ),
         _entrada(
@@ -231,6 +250,16 @@ def _drift_observado() -> list[dict[str, Any]]:
                         "PostgreSQL desde la ejecutora privada", 5432, grupo=SG_ADMIN
                     ),
                 ],
+                egress=[SALIDA_POR_OMISION],
+            ),
+        ),
+        _entrada(
+            GRUPO_SSM,
+            "aws_security_group",
+            _grupo(SG_SSM, ingress=[], egress=[SALIDA_POR_OMISION]),
+            _grupo(
+                SG_SSM,
+                ingress=[regla_en_linea("HTTPS hacia SSM desde sg-lambda", 443, grupo=SG_LAMBDA)],
                 egress=[SALIDA_POR_OMISION],
             ),
         ),

@@ -261,25 +261,29 @@ class InventarioConscienteDeLosRootsTests(unittest.TestCase):
             )
 
     def test_los_grupos_de_seguridad_legitimos_son_los_que_declara_la_red(self):
-        """La lista se contrasta con Terraform: si la red gana un grupo, esto falla.
+        """Las listas se contrastan con Terraform: si la red gana un grupo, esto falla.
 
-        Task/032 creo el del endpoint de SSM y no lo anoto aqui. `destruir` lo tomo
-        por un residuo y aborto tras retirar solo la API (Task/033).
+        Task/032 creo el del endpoint de SSM y no lo anoto. `destruir` lo tomo por un
+        residuo y aborto tras retirar solo la API; `ciclo` rechazo su drift (Task/033).
         """
-        bloques = []
+        bloques = {}
         for archivo in sorted((ROOT / "terraform" / "modulos" / "red").glob("*.tf")):
-            bloques += re.findall(
-                r'^resource "aws_security_group" "\w+" \{\n(.*?)^\}', archivo.read_text(encoding="utf-8"),
+            bloques.update(re.findall(
+                r'^resource "aws_security_group" "(\w+)" \{\n(.*?)^\}', archivo.read_text(encoding="utf-8"),
                 flags=re.MULTILINE | re.DOTALL,
-            )
+            ))
         declarados = [
             "blog-lab" + re.search(r'^  name\s*=\s*"\$\{var\.nombre\}(-[a-z-]+)"$', bloque, re.MULTILINE)[1]
-            for bloque in bloques
+            for bloque in bloques.values()
         ]
         self.assertIn("blog-lab-ssm", declarados)
         self.assertEqual(sorted(lanzador.recursos_del_root_de_datos()["ec2_grupos"]), sorted(declarados))
         lanzador.exigir_ausencia_en_el_destino(
             self.inventario(ec2_grupos=declarados), bucket_de_medios_vivo=None, datos_vivos=True
+        )
+        self.assertEqual(
+            {d.direccion for d in lanzador.DRIFT_DEL_DESTINO_LOCAL_DE_DATOS if d.tipo == "aws_security_group"},
+            {f"module.red.aws_security_group.{recurso}" for recurso in bloques},
         )
 
     def test_el_grupo_del_endpoint_ssm_es_residuo_si_datos_ya_no_existe(self):

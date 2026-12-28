@@ -64,6 +64,7 @@ class DriftObservadoTests(unittest.TestCase):
                 obs.GRUPO_ADMIN: ["egress"],
                 obs.GRUPO_LAMBDA: ["egress"],
                 obs.GRUPO_RDS: ["ingress"],
+                obs.GRUPO_SSM: ["ingress"],
             },
         )
 
@@ -257,6 +258,12 @@ class ControlesNegativosTests(unittest.TestCase):
         abierta = dict(obs.SALIDA_POR_OMISION, protocol="tcp", from_port=5432, to_port=5432)
         obs.entrada(plan, obs.GRUPO_RDS)["change"]["after"]["ingress"].append(abierta)
         self.rechaza(plan, obs.GRUPO_RDS, "ingress")
+
+    def test_el_endpoint_ssm_abierto_a_otro_origen(self):
+        plan = obs.plan_de_datos_observado()
+        abierta = dict(obs.SALIDA_POR_OMISION, protocol="tcp", from_port=443, to_port=443)
+        obs.entrada(plan, obs.GRUPO_SSM)["change"]["after"]["ingress"].append(abierta)
+        self.rechaza(plan, obs.GRUPO_SSM, "ingress")
 
     def test_un_grupo_de_seguridad_pierde_una_regla(self):
         plan = obs.plan_de_datos_observado()

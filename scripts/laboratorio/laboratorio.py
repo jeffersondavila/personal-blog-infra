@@ -395,7 +395,10 @@ DRIFT_DEL_DESTINO_LOCAL_DE_DATOS: tuple[mod_inventario.DriftDelDestino, ...] = (
             transiciones=((sentido, "agrega_reglas_separadas"),),
             motivo=_MOTIVO_REGLAS_SEPARADAS,
         )
-        for grupo, sentido in (("admin", "egress"), ("lambda", "egress"), ("rds", "ingress"))
+        for grupo, sentido in (
+            ("admin", "egress"), ("lambda", "egress"), ("rds", "ingress"),
+            ("endpoint_ssm", "ingress"),  # Task/032; observado en el ciclo del 2026-12-28 (Task/033).
+        )
     ),
     # Ciclo del 2026-10-19 (H-031-6): primer ciclo completo con H-031-8, H-031-9, H-031-5 y H-031-6. Igual que
     # `domain_dns_ips`, NO son diferencias del emulador: es la representacion del SDKv2 tras crear, observada TAMBIEN
