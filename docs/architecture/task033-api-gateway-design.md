@@ -1,0 +1,372 @@
+# Task033 — Diseño de API Gateway
+
+**Propuesta — pendiente de aprobación.** 2026-12-27 (America/Guatemala), fase 1 de
+`Task/033-Desplegar-API-Gateway`. Es solo diseño: no hay nada implementado y no se
+consultó ni se modificó la cuenta de AWS. El despliegue sigue bloqueado por las
+[condiciones de §12](#12-condiciones-y-orden-del-despliegue).
+
+## 1. Resumen
+
+- Internet solo alcanza las rutas del sitio y del panel, y `/health`. `/docs`,
+  `/openapi.json` y `/ready` quedan cerrados.
+- El gateway admite 10 peticiones por segundo con ráfagas de 20. El login tiene un
+  límite propio, más bajo.
+- El CORS se queda en el backend. El gateway no lo configura.
+- El registro de acceso no guarda direcciones IP, rutas concretas, cabeceras ni cookies.
+- R-46 se resuelve con **0 saltos** de confianza, demostrado con pruebas.
+- El costo bruto de un mes de 744 h pasa de USD 33.17 a **USD 33.51**. El máximo es 35.
+- El gate gana dos fases, `api` y `actualizacion-lambda`, con la misma exigencia de cero
+  hallazgos.
+
+Las decisiones que faltan están juntas en [§15](#15-decisiones-pendientes).
+
+## 2. Qué existe hoy
+
+`terraform-api` crea cinco recursos con el módulo `api_http`: la API, la integración con
+la Lambda, una ruta `$default`, el stage y el permiso de invocación. Solo se ha ejecutado
+en el laboratorio. No tiene límites de peticiones, registro de acceso ni alarmas, y su
+ruta `$default` publicaría todo el backend.
+
+La Lambda de Task032 está desplegada sin entrada pública: 512 MiB, 30 s, concurrencia
+reservada de 20 y un pool SQL de 1 + 1 conexiones.
+
+**La base de datos de producción no tendrá tablas hasta Task036.** La consecuencia se
+comprobó con el backend actual y un PostgreSQL sin migraciones: `/health` responde 200 y
+el panel sin sesión responde 401, pero el perfil, el sitemap y el login responden 500. Al
+terminar Task033, solo `/health` dará una respuesta útil.
+
+## 3. Rutas, stage e integración
+
+| Ruta en API Gateway | Para qué se publica | Operaciones del backend |
+| --- | --- | ---: |
+| `ANY /api/v1/{proxy+}` | Lecturas del sitio y panel de administración | 48 |
+| `POST /api/v1/admin/auth/login` | Inicio de sesión, con su propio límite | 1 |
+| `GET /health` | Comprobar que la función responde | 1 |
+| `GET /sitemap.xml` | Lo anuncia el `robots.txt` del sitio | 1 |
+
+| Ruta cerrada | Razón | Cómo se consulta después |
+| --- | --- | --- |
+| `/docs` y `/openapi.json` | Describen toda la API, incluida la administrativa. Ni el sitio ni el panel las usan | En el entorno local |
+| `/ready` | Cada llamada abre su propia conexión SQL y consulta S3. Con 20 llamadas a la vez se llegaría a 83 conexiones y RDS admite 79 | Invocación directa con IAM, como en Task032 |
+| Cualquier otra | Escáneres y direcciones mal escritas | — |
+
+Sin ruta `$default`, API Gateway responde 404 a lo que no coincide y no ejecuta la Lambda.
+Se cruzaron las 58 operaciones del backend con estas rutas: 51 entran y las 7 cerradas son
+todas de `/docs`, `/openapi.json` y `/ready`. FastAPI sigue enrutando: una ruta nueva bajo
+`/api/v1` no exige tocar Terraform.
+
+- **Stage.** `$default` con despliegue automático. El frontend exige que la dirección de la
+  API no lleve ruta, y un stage con nombre añadiría un prefijo.
+- **Integración.** `AWS_PROXY` con el formato 2.0 y 30 s como máximo, igual que la Lambda.
+  Solo IPv4.
+- **Acceso.** HTTPS con TLS 1.2 o 1.3, que administra AWS. Sin autorizador: la sesión la
+  comprueba el backend, como hoy. El permiso de invocación se limita al stage `$default` de
+  esta API.
+
+## 4. Límites de peticiones (throttling)
+
+| Ruta | Ráfaga | Peticiones por segundo |
+| --- | ---: | ---: |
+| General, `/api/v1` | 20 | 10 |
+| Login | 5 | 1 |
+| `/health` y `/sitemap.xml`, cada una | 2 | 1 |
+
+- **Ráfaga de 20.** Coincide con la concurrencia reservada. El panel comprueba la sesión y
+  lanza 17 peticiones a la vez; la portada, 5. Una ráfaga menor rompería el panel. Esas
+  lecturas no llevan cabeceras propias, así que el navegador no añade peticiones previas de
+  CORS.
+- **10 por segundo.** Equivale a dos portadas nuevas por segundo de forma sostenida. Con la
+  mediana de 88 ms medida en Task032 ocupa cerca de una ejecución simultánea.
+- **Login aparte.** Un abuso del login no gasta el cupo de las lecturas. El control principal
+  sigue siendo D-09: 10 intentos cada 300 s por dirección, contados en PostgreSQL.
+
+**A RDS la protege la concurrencia reservada, no este límite.** 20 ejecuciones por 2
+conexiones son 40. Con las 23 reservadas suman 63 de 79, sea cual sea el tráfico.
+
+Límites conocidos:
+
+- AWS los aplica como objetivo, no como techo exacto.
+- No distinguen clientes. Un abuso sostenido puede dejar sin cupo a los demás, también al
+  propietario en el login. HTTP API no ofrece límites por cliente ni WAF.
+- Con la función fría, que tarda unos 3,9 s en arrancar, una ráfaga puede superar las 20
+  ejecuciones. Algunas peticiones recibirán entonces un error 5xx.
+- En el provider 6.72.0, omitir uno de los dos valores envía un 0 y la ruta rechaza todo con
+  429. El módulo fijará siempre los dos y exigirá que sean mayores que 0.
+
+## 5. CORS
+
+**Solo en el backend**, donde ya está implementado y probado desde Task018.
+
+- La lista de orígenes permitidos (`BLOG_ADMIN_ALLOWED_ORIGINS`) también decide la protección
+  contra CSRF. Una segunda lista en el gateway podría dejar de coincidir con ella.
+- No se pueden combinar: si API Gateway tiene CORS, descarta las cabeceras CORS del backend.
+
+El inconveniente es que los errores que genera el propio gateway (404, 429 y 5xx) no llevan
+cabeceras CORS. El navegador los muestra como un fallo de red, y el sitio ya ofrece
+reintentar.
+
+El módulo no definirá `cors_configuration` y una prueba lo comprobará. La Lambda desplegada
+no tiene hoy ningún origen permitido. Los reales se añadirán en Task034 o Task035 con la fase
+`actualizacion-lambda` del gate. Al aprobar esta propuesta se precisará
+[la arquitectura objetivo §5](target-production-architecture.md#5-flujo-frontend--api), que
+atribuye el CORS a API Gateway. Ningún ADR lo fija.
+
+## 6. Registro, métricas y alarmas
+
+**Registro de acceso.** Grupo `/aws/apigateway/blog-prod-api`, 14 días de retención como el
+resto de [D-11](open-decisions.md#d-11--retención-exacta-de-cloudwatch) y una línea JSON por
+petición:
+
+- Identificador, fecha, método, `routeKey`, protocolo, estado, tamaño y latencias.
+- Estado e identificador de la invocación, para localizarla en el registro de la Lambda.
+- Tipo de error del gateway o de la integración.
+
+Quedan fuera la dirección IP, el `User-Agent`, la ruta concreta, los parámetros, las
+cabeceras, las cookies y el cuerpo. `routeKey` indica qué ruta de §3 se usó, no lo que
+escribió el visitante. La consecuencia es que un abuso se ve, pero no se puede atribuir a una
+dirección. Registrar la IP durante un incidente sería una decisión aparte.
+
+**Métricas.** Las que la API publica sin costo: `Count`, `4xx`, `5xx`, `Latency` e
+`IntegrationLatency`. Las detalladas por ruta se cobran y quedan desactivadas.
+
+| Alarma | Condición | Qué indica |
+| --- | --- | --- |
+| `blog-prod-api-5xx` | 5 o más errores en 5 minutos | Fallan la API o la Lambda, también por falta de concurrencia |
+| `blog-prod-api-peticiones` | 625 o más por hora durante 3 horas seguidas | Un ritmo que agota el margen mensual de [§10](#10-costo) |
+
+No envían avisos, igual que las ocho de Task031: el canal de notificación es de Task040. Con
+esas ocho suman 10, el total gratuito de CloudWatch. La falta de datos no activa ninguna,
+porque una API sin visitas no está fallando.
+
+La alarma de conexiones de RDS no ayuda todavía: salta por encima de 100 y el máximo real es 79.
+Su calibración también es de Task040.
+
+Al activar el registro, AWS crea por su cuenta la política `AWSLogDeliveryWrite20150319` en
+CloudWatch Logs. Terraform no la administra; el runbook la anotará.
+
+## 7. R-46 — saltos de proxy de confianza
+
+**Se proponen 0 saltos.** API Gateway entrega la dirección que ve en la conexión
+(`requestContext.http.sourceIp`) y el adaptador Mangum la pasa al backend como cliente. No
+hace falta leer `X-Forwarded-For`, que cualquiera puede escribir.
+
+STATUS decía que detrás de API Gateway el backend vería la dirección del proxy. Eso ocurre con
+Traefik o con un CDN, pero no con API Gateway y Mangum.
+
+Las pruebas recorren el camino real —evento de API Gateway, handler de la Lambda, límite de
+accesos y auditoría— con un PostgreSQL 17 efímero. **26 aprobadas**: 7 nuevas y 19 que ya
+existían. Aparte, 68 unitarias y de contrato.
+
+| Caso | Saltos | Resultado |
+| --- | ---: | --- |
+| a. El cliente falsifica `X-Forwarded-For`, `Forwarded`, `X-Real-IP` y `CF-Connecting-IP` | 0 | Diez 401 y después 429. Un solo contador, con la dirección real |
+| b. Dos clientes distintos | 0 | Contadores separados. Limitar a uno no afecta al otro |
+| c. Cabecera falsificada que llega sin modificar | 1 | El límite se evade |
+| d. El gateway añade la dirección a la cabecera | 1 | Correcto, pero AWS no documenta que HTTP API lo haga |
+| e. Un CDN delante | 0 | Todos los visitantes comparten contador |
+| f. Un CDN delante | 2 | Correcto |
+| g. Un CDN delante y la entrada directa abierta | 2 | La dirección se puede falsificar |
+
+`BLOG_TRUSTED_PROXY_HOP_COUNT` ya vale 0 por defecto, también en la Lambda desplegada. Se
+propone fijarlo de forma explícita en su próxima actualización. La comprobación en AWS, con 11
+accesos fallidos que rotan una cabecera falsificada, necesita las tablas de Task036.
+
+Las siete pruebas nuevas no están en ningún repositorio. Conservarlas exige una rama en
+backend.
+
+## 8. Dominio
+
+| Se decide en Task033 | Se deja para Task035 |
+| --- | --- |
+| Usar solo la dirección que genera AWS: `https://<id>.execute-api.us-east-2.amazonaws.com` | Nombre (**D-07**), certificado y DNS |
+| No añadir prefijo a las rutas, para que el dominio propio no cambie ninguna | HSTS |
+| | Cerrar la dirección de AWS cuando funcione el dominio propio |
+| | Si Cloudflare actúa como proxy de la API |
+
+El proxy de Cloudflare permitiría bloquear por dirección, algo que HTTP API no ofrece. A cambio,
+R-46 pasaría a 2 saltos y habría que cerrar la entrada directa (casos e, f y g de §7). Se decide
+en Task035. En Task033 no hay ningún proxy delante y valen los 0 saltos.
+
+Hasta que exista el dominio propio no se podrá iniciar sesión en el panel desde el navegador.
+La cookie es `SameSite=Lax` y la dirección de AWS pertenece a otro sitio.
+
+## 9. Límite de subida de imágenes
+
+El panel admite imágenes de hasta 5 MiB. Lambda recibe como máximo 6 MB por petición y API
+Gateway envía los archivos en base64, que ocupa un tercio más. Tamaños calculados con un
+evento sintético, frente a un máximo de 6 291 456 bytes:
+
+| Imagen | Evento que recibe Lambda | Resultado |
+| --- | ---: | --- |
+| 4 MiB | 5 593 985 bytes | Cabe |
+| 4,5 MiB | 6 293 037 bytes | No cabe, por muy poco |
+| 5 MiB | 6 992 089 bytes | No cabe |
+
+Una imagen de entre 4,5 y 5 MiB fallaría con un error de red que el panel no sabe explicar. Se
+recomienda bajar el límite a **4 MiB** en el backend y en el panel. Entraría en el mismo ZIP
+que Pillow 13.1.0.
+
+## 10. Costo
+
+USD brutos por mes de 744 h, antes de créditos y franquicias.
+
+| Partida | USD |
+| --- | ---: |
+| Modelo aprobado en Task032, con 100 000 peticiones de la API incluidas | 33.17 |
+| Dos alarmas | 0.20 |
+| Salida de la API a internet, 1 GiB | 0.09 |
+| Registro de acceso, 0.1 GiB | 0.05 |
+| **Total** | **33.51** |
+| **Margen frente a USD 35** | **1.49** |
+
+**El límite de peticiones frena el gasto por abuso, pero no lo topa.** Cada millón de
+peticiones atendidas cuesta entre USD 3.0 y 3.2, contando API, Lambda, registros y salida. El
+margen cubre unas 465 000 peticiones extra al mes. Un abuso sostenido de la ruta general, a 10
+por segundo, costaría entre USD 2.6 y 2.8 al día. Si alcanza todas las rutas, alrededor de un
+30 % más.
+
+Lo que detiene ese gasto es cerrar la API ([§13](#13-reversión)). Hasta que Task040 active los
+avisos, la señal más rápida es el correo diario de Cost Anomaly Detection.
+
+## 11. Gate
+
+Las fases actuales (`red`, `aplicacion` y `reparacion-iam`) solo admiten las altas y la
+corrección que ya se aplicaron. Ninguna cubre `terraform-api` ni una actualización de la
+Lambda.
+
+**Requisitos comunes, sin cambios:** ZIP reproducible, cero hallazgos de `pip-audit`, cero HIGH
+o CRITICAL con corrección en el ZIP, en Terraform y en el provider, y base de Trivy vigente. El
+gate no lee las aceptaciones de S-09. Hoy las dos fases nuevas quedarían bloqueadas por Pillow,
+Terraform y el provider.
+
+**Fase `api`: primera creación de `terraform-api`.**
+
+- El state está vacío.
+- El plan contiene exactamente 11 altas: la API, la integración, cuatro rutas, el stage, el
+  permiso, el grupo de registro y dos alarmas. Cualquier otra acción, dirección o tipo bloquea.
+- Los valores son los aprobados: rutas, límites, campos del registro, 14 días, alarmas sin
+  acciones, sin CORS en el gateway y con el permiso limitado al stage.
+- La Lambda ya ejecuta el ZIP aprobado. El expediente incluye una copia del state de aplicación
+  y el gate compara el hash.
+- No hay secretos, drift, importaciones ni cambios diferidos.
+
+**Fase `actualizacion-lambda`: cambio en sitio de la función desplegada.**
+
+- El state contiene los cuatro recursos de Task032 y el ZIP anterior que declara el contrato.
+- El plan tiene una sola modificación, la de la función. Rol, política y grupo de logs no
+  cambian. No admite reemplazos ni destrucciones.
+- Solo pueden cambiar el código, que debe ser el ZIP aprobado, y las variables de entorno, que
+  deben coincidir exactamente con las aprobadas.
+- Memoria, tiempo máximo, concurrencia, red, rol, runtime y arquitectura quedan igual.
+- Se admiten dos variables más: `BLOG_TRUSTED_PROXY_HOP_COUNT` y `BLOG_ADMIN_ALLOWED_ORIGINS`.
+
+También se amplía la base común. Las huellas de fuentes incluirán `terraform-api` y `api_http`,
+y la versión y el lock se comprobarán en los tres roots. Una prueba demostrará que un hallazgo
+aceptado en S-09 sigue bloqueando el gate. Los cambios posteriores de la API, como el dominio,
+necesitarán su propia fase en la tarea que los haga.
+
+## 12. Condiciones y orden del despliegue
+
+Nada de esto está autorizado todavía. Antes de cualquier plan hacen falta:
+
+1. Terraform oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2 o
+   posteriores.
+2. Provider de AWS oficial con Go 1.27.5 y `x/net` 0.64.0 o posteriores.
+3. Pillow 13.1.0 y un ZIP nuevo.
+4. El gate con cero hallazgos. Las [aceptaciones temporales de
+   S-09](s09-aceptaciones-temporales.md) no cuentan y no se amplían para desplegar.
+5. Autorización expresa del usuario para cada plan y para cada apply.
+
+Orden propuesto:
+
+1. **Lambda.** Plan, gate `actualizacion-lambda`, autorización, apply y comprobación de
+   `/health` y `/ready` por invocación directa. Va primero para no publicar una función con
+   vulnerabilidades conocidas.
+2. **API.** Plan, gate `api`, autorización, apply y un segundo plan sin cambios.
+3. **Validación en AWS.** `/health` responde 200; las rutas cerradas responden 404 sin ejecutar
+   la Lambda; una ráfaga corta recibe 429; el registro contiene solo los campos aprobados; la API
+   se cierra y se reabre.
+4. **Cierre.** La API queda cerrada hasta que Task034 la necesite.
+
+El plan gratuito de la cuenta termina el 2027-03-15 (**R-47**). Si el despliegue se acerca a esa
+fecha, antes hay que decidir la continuidad de la cuenta.
+
+## 13. Reversión
+
+| Situación | Acción | Efecto |
+| --- | --- | --- |
+| Abuso, gasto o error grave | `aws apigatewayv2 update-api --api-id <id> --disable-execute-api-endpoint` | La API deja de responder. No toca la Lambda ni los datos, y no necesita Terraform ni el gate |
+| Reabrir | El mismo comando con `--no-disable-execute-api-endpoint` | Vuelve a lo que declara Terraform |
+| Retirar la API | `destroy` solo de `terraform-api`, con el plan revisado y el registro exportado antes | La Lambda queda privada, como hoy |
+| Falla la Lambda actualizada | Cerrar la API y corregir con un ZIP nuevo | Se vuelve a un ZIP anterior solo si ese día también tiene cero hallazgos. El actual lleva Pillow 13.0.0 y no los tendría |
+
+Cada acción exige la orden del usuario en ese momento. El cierre de emergencia no pasa por el
+gate porque solo reduce la exposición, y así no depende de que Terraform esté libre de
+hallazgos ese día. Mientras la API esté cerrada, un plan mostrará esa única diferencia.
+
+## 14. Qué puede demostrar el laboratorio
+
+Según el código fuente de Floci 2.3.0. Se confirmará en la fase 2.
+
+| Se puede ensayar en Floci | Solo se demuestra en AWS |
+| --- | --- |
+| Las cuatro rutas y el 404 de las cerradas | Los límites: Floci los guarda, pero no los aplica |
+| Cierre y reapertura de la API | El registro de acceso: Floci no lo genera |
+| Ciclo completo, propiedad de los recursos, idempotencia, drift y retirada | La dirección del cliente: Floci siempre envía `127.0.0.1` |
+| Que la configuración se guarda y se lee igual | La evaluación de las alarmas, el permiso de invocación, el TLS y el costo |
+
+## 15. Decisiones pendientes
+
+| ID | Decisión | Recomendación |
+| --- | --- | --- |
+| DH-033-1 | Rutas públicas | Solo `/api/v1/*`, `/health` y `/sitemap.xml`. Cerrar `/docs`, `/openapi.json` y `/ready` |
+| DH-033-2 | Límites de peticiones | Los de §4, revisados en Task040 con tráfico real. Con 5 por segundo en lugar de 10, el gasto por abuso baja a la mitad, pero un pico de visitas vería errores antes |
+| DH-033-3 | CORS | Solo en el backend |
+| DH-033-4 | Registro de acceso | 14 días y sin datos personales, aunque impida atribuir un abuso |
+| DH-033-5 | Alarmas | Las dos de §6, sin avisos hasta Task040 |
+| DH-033-6 | R-46 | 0 saltos, fijado de forma explícita en la próxima actualización de la Lambda |
+| DH-033-7 | Dominio | Solo la dirección de AWS. El resto, incluido el proxy de Cloudflare, en Task035 |
+| DH-033-8 | Costo | Aceptar unos USD 33.51 brutos al mes, sabiendo que el límite de peticiones no topa el gasto |
+| DH-033-9 | Gate | Las dos fases de §11, y siempre la Lambda antes que la API |
+| DH-033-10 | Reversión | Cierre de emergencia por comando, con orden del usuario y sin pasar por el gate. No volver al ZIP actual |
+| DH-033-11 | Estado al terminar | API cerrada desde el fin de la validación hasta Task034 |
+| DH-033-12 | Backend y frontend | Abrir la rama Task033 en los dos para bajar el límite de imágenes a 4 MiB y conservar las pruebas de R-46 |
+| DH-033-13 | Commits | Permitir commits locales durante la fase 2, sin push |
+
+## 16. Sin verificar
+
+- **Si AWS cobra las peticiones que rechaza.** Su guía decía que no hasta enero de 2022, cuando
+  retiró esa página. No se encontró una declaración vigente. Si las cobrara, un ataque de 100
+  peticiones por segundo costaría unos USD 8.6 al día aunque no llegara a la Lambda.
+- Si el límite general cuenta también las peticiones de las rutas con límite propio. En el caso
+  más desfavorable, la API atiende 13 por segundo en total.
+- El código 5xx exacto cuando la Lambda agota su concurrencia.
+- Si una dirección de login escrita con caracteres codificados entra por la ruta general y
+  esquiva el límite del login. D-09 se aplicaría igual.
+
+Las tres últimas se comprobarán en la validación en AWS.
+
+## 17. Fuentes
+
+Consultadas el 2026-12-27.
+
+- API Gateway: [rutas](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-routes.html) ·
+  [límites de peticiones](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html) ·
+  [CORS](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-cors.html) ·
+  [variables del registro](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-logging-variables.html) ·
+  [métricas](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-metrics.html) ·
+  [integración con Lambda](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html) ·
+  [cierre del endpoint](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-disable-default-endpoint.html) ·
+  [diferencias con REST API](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html) ·
+  [cuotas](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html)
+- [Cuotas de Lambda](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)
+- Precios de us-east-2, lista publicada el 2026-12-10:
+  [API Gateway](https://aws.amazon.com/api-gateway/pricing/) ·
+  [CloudWatch](https://aws.amazon.com/cloudwatch/pricing/) ·
+  [Lambda](https://aws.amazon.com/lambda/pricing/)
+- [Guía de AWS retirada, revisión del 2020-06-26](https://github.com/awsdocs/amazon-api-gateway-developer-guide/blob/49337180d9cce82cb3e9489a3d25e1571d7b3a40/doc_source/api-gateway-pricing.md),
+  sobre las peticiones rechazadas
+- [Código del provider 6.72.0](https://github.com/hashicorp/terraform-provider-aws/blob/v6.72.0/internal/service/apigatewayv2/stage.go),
+  sobre los límites omitidos
+- Mediciones de Task032 en su [reporte §22](../task-reports/TASK-032-report.md#22-validación-final-de-task032)
+  y modelo de costo en su [runbook §3](../runbooks/task032-primer-plan-lambda.md#3-presupuesto-d-13)

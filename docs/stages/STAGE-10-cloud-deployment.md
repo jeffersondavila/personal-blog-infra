@@ -63,6 +63,11 @@ con la aceptación expresa de las excepciones 5, 6 y 8. La etapa pasa a **2/7 �
 en dos AZ, a RDS mediante TLS y a S3. Task033 sigue pendiente.
 [Aprobación de Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
 
+**2026-12-27 — Task033 En progreso, fase de diseño.** Autorizada solo la fase offline.
+La propuesta de API Gateway está pendiente de aprobación y no hay operaciones en AWS.
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
+[Diseño propuesto](../architecture/task033-api-gateway-design.md).
+
 ## Objetivo
 
 Desplegar el blog en la nube siguiendo el orden de dependencias —almacenamiento,
