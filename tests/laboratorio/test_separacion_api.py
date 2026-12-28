@@ -38,6 +38,12 @@ class SeparacionDeRootsTests(unittest.TestCase):
         self.assertNotIn("count", main)
         self.assertNotIn("for_each", main)
 
+    def test_el_stage_espera_a_que_existan_sus_rutas(self):
+        """AWS rechaza el limite de una ruta que aun no existe; ni Floci ni `terraform test` lo muestran."""
+        main = (RAIZ / "terraform/modulos/api_http/main.tf").read_text(encoding="utf-8")
+        stage = main.split('resource "aws_apigatewayv2_stage" "principal" {')[1].split("\n}\n")[0]
+        self.assertIn("\n  depends_on = [aws_apigatewayv2_route.publicada]", stage)
+
     def test_orden_de_cuatro_roots_y_destruccion_inversa(self):
         nombres = [r.nombre for r in lab.secuencia_de_roots("crear")]
         self.assertEqual(nombres, ["medios", "datos", "aplicacion", "api"])

@@ -106,6 +106,18 @@ run "limite_cero" {
   expect_failures = [var.limites]
 }
 
+run "rafaga_cero" {
+  command = plan
+  variables {
+    limites = {
+      general    = { rafaga = 20, por_segundo = 10 }
+      login      = { rafaga = 0, por_segundo = 1 }
+      auxiliares = { rafaga = 2, por_segundo = 1 }
+    }
+  }
+  expect_failures = [var.limites]
+}
+
 run "limite_negativo" {
   command = plan
   variables {
