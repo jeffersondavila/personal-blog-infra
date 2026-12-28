@@ -2,6 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+import inspect
 import json
 import sys
 import tempfile
@@ -113,6 +114,10 @@ class ContratoDeAplicacionTests(unittest.TestCase):
             self.assertEqual(recibido, {**CONTRATO, "endpoints_aws": {s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts")}})
 
 
+#: Lo que espera la via HTTP. Tambien puede ser la primera llamada a la funcion.
+ESPERA_HTTP = inspect.signature(lab.mod_verificacion.solicitar_camino_critico).parameters["tiempo_limite"].default
+
+
 class LambdaIndependienteTests(unittest.TestCase):
     def ejecutar(self, respuesta):
         self.assertTrue(hasattr(lab, "comprobar_health_de_lambda"), "falta probe independiente de API")
@@ -120,9 +125,14 @@ class LambdaIndependienteTests(unittest.TestCase):
             resultado = lab.comprobar_health_de_lambda(SimpleNamespace(es_local=True), CONTRATO)
             self.assertEqual(invocar.call_args.kwargs["evento"]["rawPath"], "/health")
             self.assertEqual(invocar.call_args.kwargs["evento"]["routeKey"], "GET /health")
-            self.assertEqual(invocar.call_args.kwargs["tiempo_limite"], 45)
+            self.assertEqual(invocar.call_args.kwargs["tiempo_limite"], ESPERA_HTTP)
             invocar.assert_called_once()
             return resultado
+
+    def test_la_espera_cubre_la_primera_llamada_mas_lenta_observada(self):
+        """La primera llamada copia el codigo a un volumen: 45,9 y 47,5 s con respuesta 200."""
+        self.assertEqual(ESPERA_HTTP, 120)
+        self.assertGreater(lab.TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI, 47.5)
 
     def test_no_invoca_destino_productivo(self):
         with patch.object(lab.mod_verificacion, "invocar_funcion") as invocar:

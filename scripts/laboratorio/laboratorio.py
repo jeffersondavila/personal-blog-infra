@@ -1824,10 +1824,12 @@ def salidas_del_despliegue(binario: Path, destino: mod_destino.Destino) -> dict[
     return {**aplicacion, **api}
 
 
-# Floci puede consumir más de 30 s entre el arranque Docker y la respuesta.
-# Las muestras de I7 llegaron a 33,077 s; los 45 s se aplican solo a este GET
-# sintético y no cambian Timeout de Lambda ni reintentan un Invoke ambiguo.
-TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI = 45
+# La misma espera que la vía HTTP (`solicitar_camino_critico`): cualquiera de las dos
+# puede ser la primera llamada, y en ella Floci copia antes el código a un volumen.
+# Task/032 la fijó en 45 s con muestras de hasta 33,077 s. En Task/033 la función
+# respondió 200 en 45,9 y 47,5 s, 31 de ellos de copia. Se aplica solo a este GET
+# sintético: no cambia el Timeout de la Lambda ni reintenta un Invoke ambiguo.
+TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI = 120
 
 
 def comprobar_health_de_lambda(destino: mod_destino.Destino, valores: dict[str, Any]) -> dict[str, Any]:
