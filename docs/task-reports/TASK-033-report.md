@@ -217,7 +217,7 @@ contradice el diseño aprobado. El backend y el frontend no necesitaron cambios.
 | --- | --- | --- |
 | Pruebas de la API | Ninguna fallaba si se admitía una ráfaga de 0 | Prueba `rafaga_cero` |
 | Pruebas del laboratorio | Ninguna fallaba si el stage dejaba de esperar a sus rutas. AWS rechazaría el límite de una ruta que aún no existe, y Floci no lo muestra | Prueba sobre el código de Terraform |
-| Runbook §3.1 | La carpeta privada elegida también la podían leer otras cuentas del equipo | Otra carpeta, con acceso solo del propietario y de `SYSTEM`, y una comprobación |
+| Runbook §3.1 | La carpeta privada elegida también la podían leer otras cuentas del equipo | Acceso solo del propietario y de `SYSTEM`, y una comprobación. Desde §11 vale para toda la carpeta `PersonalBlog` |
 | Runbook §3.2 | No daba el contenido de los archivos de backend ni comprobaba que fueran los correctos | Salen de los de Task032 y se comprueban con `state list` |
 | Runbook §3.3 | Nombraba las diez evidencias sin decir cómo se generan | Comandos exactos |
 | Runbook §3.4 | No decía de dónde sale el contrato del gate ni cómo saber si sigue siendo cierto | Comandos para generarlo y para compararlo con AWS |
@@ -261,3 +261,24 @@ Consulta del 2026-12-28 en PyPI, HashiCorp y GitHub:
 `python -B scripts/security/versiones_corregidas.py` repite la consulta. Los pasos para adoptar cada
 una están en el [procedimiento](../runbooks/adoptar-versiones-corregidas.md). Después, cada plan y cada
 apply necesitan la autorización expresa del usuario.
+
+## 11. Limpieza de temporales
+
+El 2026-12-28 se borraron los temporales de las tareas cerradas y se movió lo que aún hace falta. El
+usuario aprobó antes la lista exacta. La regla es la de
+[WORKFLOW §3.1](../project-management/WORKFLOW.md#31-limpieza-de-temporales).
+
+| Qué se conserva | Dónde está |
+| --- | --- |
+| Backend, variables y contrato con los que se desplegó la Lambda | `%LOCALAPPDATA%\PersonalBlog\application\lambda` |
+| Evidencia privada de Task028, Task030, Task031 y Task032 | `%LOCALAPPDATA%\PersonalBlog\evidencia`, en un ZIP con su lista y sus hashes |
+| Terraform 1.17.1 y el espejo del provider | `%LOCALAPPDATA%\personal-blog-infra\herramientas` |
+| Imagen de PostgreSQL que exige Compose, y su base | `%LOCALAPPDATA%\personal-blog-infra\pendientes\postgres` |
+| Evidencia de S-09 y propuesta de MinIO con sus parches | `%LOCALAPPDATA%\personal-blog-infra\pendientes\s09` |
+
+El `LEEME.md` de cada carpeta dice para qué se guarda cada cosa y cuándo se retira. `PersonalBlog`
+quedó accesible solo para el usuario y `SYSTEM`.
+
+Antes de borrar se apartaron las carpetas antiguas y se repitieron las pruebas de infra, los ensayos de
+§4 y el gate con los informes reales. Los reportes anteriores no se reescriben: lo que citan en
+`tmp/task032`, `tmp/post-task032-s09` y `Task032-entrega` ya no está ahí.

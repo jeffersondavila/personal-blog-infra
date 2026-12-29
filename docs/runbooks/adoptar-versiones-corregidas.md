@@ -229,6 +229,8 @@ El frontend no usa estas versiones. Con las tres integradas:
 4. Publicar las ramas y esperar el CI en verde.
 
 Cuando las tres estén en `main`, el comando de §1 y sus pruebas ya no hacen falta y se pueden borrar.
+Tampoco el Terraform, el espejo del provider y la evidencia de las versiones anteriores:
+`%LOCALAPPDATA%\personal-blog-infra\LEEME.md` dice qué retirar con cada una.
 
 ## 6. Lo que queda después
 

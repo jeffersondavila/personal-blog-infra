@@ -47,15 +47,16 @@ lo exige: lee el state de la aplicación y comprueba que la función ya ejecuta 
 ### 3.1 Consola
 
 Sesión federada de `PersonalBlogAdministrator` renovada con
-`aws login --profile personal-blog --region us-east-2`. La carpeta privada está fuera de Git, junto a
-la de Task032, y hereda sus permisos: solo tienen acceso su propietario y `SYSTEM`.
+`aws login --profile personal-blog --region us-east-2`. La carpeta privada está fuera de Git y hereda los
+permisos de `PersonalBlog`: solo tienen acceso su propietario y `SYSTEM`. `$Lambda` es la carpeta con el
+backend, las variables y el contrato con los que Task032 desplegó la función.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Infra     = 'C:\Users\jeffe\Downloads\Blog_Personal\personal-blog-infra'
 $Backend   = 'C:\Users\jeffe\Downloads\Blog_Personal\personal-blog-backend'
-$Custodia  = Join-Path $env:LOCALAPPDATA 'PersonalBlog\bootstrap\terraform-state'
-$Task032   = "$Custodia\task032-h0322-20261201\ejecucion-i18\aplicacion"
+$Custodia  = Join-Path $env:LOCALAPPDATA 'PersonalBlog\application'
+$Lambda    = "$Custodia\lambda"
 $Privado   = "$Custodia\task033"
 $Evidencia = "$Privado\evidencias"
 $env:TF_WORKSPACE = 'default'
@@ -86,8 +87,8 @@ de Task032. El de la API es igual, con otra clave: `application/api/terraform.tf
 añade la cuenta esperada.
 
 ```powershell
-$Cuenta = (Get-Content -Raw "$Task032\prod.tfvars.json" | ConvertFrom-Json).cuenta_esperada
-$Lineas = @(Get-Content "$Task032\remote.tfbackend") + "allowed_account_ids = [`"$Cuenta`"]"
+$Cuenta = (Get-Content -Raw "$Lambda\prod.tfvars.json" | ConvertFrom-Json).cuenta_esperada
+$Lineas = @(Get-Content "$Lambda\remote.tfbackend") + "allowed_account_ids = [`"$Cuenta`"]"
 [IO.File]::WriteAllLines("$Privado\terraform.tfbackend", $Lineas)
 [IO.File]::WriteAllLines("$Privado\terraform-api.tfbackend", $Lineas.Replace('application/lambda/', 'application/api/'))
 Select-String '^key' "$Privado\terraform*.tfbackend" | ForEach-Object Line
@@ -195,7 +196,7 @@ from pathlib import Path
 origen, privado, evidencias = (Path(p) for p in sys.argv[1:])
 def leer(nombre): return json.loads((origen / nombre).read_text(encoding="utf-8-sig"))
 def escribir(nombre, datos): (privado / nombre).write_text(json.dumps(datos, indent=1), encoding="utf-8")
-escribir("contrato.json", {**leer("reparacion-iam/revision/contrato.json"), "origenes_del_panel": [],
+escribir("contrato.json", {**leer("contrato.json"), "origenes_del_panel": [],
     "zip_anterior_sha256": "9236ed80f82c4010188d728bfa0ca3937321c581e692546ba85453994587e810"})
 variables = leer("prod.tfvars.json")
 variables["lambda_zip_path"] = (evidencias / "personal-blog-backend-lambda.zip").as_posix()
@@ -203,7 +204,7 @@ variables["variables_de_la_aplicacion"]["BLOG_TRUSTED_PROXY_HOP_COUNT"] = "0"
 escribir("lambda.tfvars.json", variables)
 '@ | Set-Content -Encoding ascii "$Privado\preparar_entradas.py"
 
-python -B "$Privado\preparar_entradas.py" $Task032 $Privado $Evidencia
+python -B "$Privado\preparar_entradas.py" $Lambda $Privado $Evidencia
 $Plantilla = [IO.File]::ReadAllText("$Infra\terraform-api\entornos\produccion\produccion.tfvars.example")
 [IO.File]::WriteAllText("$Privado\api.tfvars", $Plantilla.Replace('REPLACE_WITH_VERIFIED_ACCOUNT', $Cuenta))
 ```
