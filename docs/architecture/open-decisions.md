@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | **Estado** | Registro vivo. Iniciado en `Task/002-Definir-MVP-y-Arquitectura` |
-| **Última actualización** | 2026-12-27 — [Task032 aprobada](../task-reports/TASK-032-report.md#23-aprobación-de-task032) con la configuración inicial de **D-12** fijada el 2026-12-06 y las enmiendas de **D-13** y **D-23** del 2026-11-26. Task040 conserva la observación prolongada. |
+| **Última actualización** | 2026-12-29 — [Task033 aprobada](../task-reports/TASK-033-report.md#15-aprobación-de-task033), sin cerrar ninguna decisión: **D-11** suma el registro y las alarmas de la API y sigue abierta. El 2026-12-27 se aprobó [Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032), con la configuración inicial de **D-12** fijada el 2026-12-06 y las enmiendas de **D-13** y **D-23** del 2026-11-26. Task040 conserva la observación prolongada. |
 | **Decisiones abiertas** | **4** — D-07, D-11, D-19 y D-21. La medición prolongada de D-12 queda en Task040. |
 | **Cerradas por no aplicabilidad** | **3** — **D-16**, **D-17** y **D-18**, el 2026-09-27, al aceptarse ADR-010: sin VPS pierden objeto. IDs y texto conservados, no reutilizables |
 | **Decisiones resueltas** | **17** — D-05 (2026-07-29), D-14 y D-01 (2026-08-15), D-15, D-02 y D-09 (2026-09-01), D-03 (2026-09-04), D-04 (2026-09-05), **D-06 (2026-09-14)**, **D-13 (2026-09-17)**, **D-10**, **D-22**, **D-23** y **D-24 (2026-09-27, `Task/029`)**, **D-08 (2026-09-28, `Task/030`, alcance MVP)**, **D-20 (2026-10-21, `Task/031`)** y **D-12 (2026-12-06, configuración inicial de `Task/032`)** |
@@ -730,6 +730,8 @@ por utilidad y precio, no se incluyen implícitamente.
 > - Hasta entonces las alarmas siguen como están, sin acciones, y `memoria` en `ALARM` en reposo: **no se modifican en AWS**.
 > - La supervisión manual del fallo de *backup* (B3) sigue vigente.
 > - **D-11 sigue Abierta** hasta que el alertamiento efectivo y la calibración estén implementados y verificados: la aprobación de `Task/031` **no** la cierra.
+
+> **`Task/033`, diseño aprobado el 2026-12-27 y aplicado en AWS el 2026-12-29, con la API cerrada.** El registro de acceso de la API guarda **14 días** y la API tiene dos alarmas propias, de 5xx y de peticiones, sin acciones. Con las ocho de RDS suman 10. **Requisito del usuario para `Task/034`:** la API no queda abierta de forma permanente sin un aviso por correo que funcione para esas dos alarmas ([diseño §6](task033-api-gateway-design.md#6-registro-métricas-y-alarmas)). El alertamiento de RDS sigue en `Task/040` y D-11 sigue **Abierta**.
 
 <details>
 <summary>Historia anterior a Task/028.2 — no ejecutar como alcance actual</summary>

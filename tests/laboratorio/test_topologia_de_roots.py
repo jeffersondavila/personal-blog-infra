@@ -24,6 +24,7 @@ aparecer en el plan, el state ni las salidas.
 from dataclasses import replace
 from pathlib import Path
 import ast
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,8 +52,11 @@ CONTRATO_DE_APLICACION = {
 CONTRATO_DE_API = {"id_del_api": "api-lab", "endpoint_del_api": "http://api-lab.localhost.floci.io:4566", "nombre_del_stage": "$default"}
 ESTADO_DE_API = "\n".join(f"module.api_http.{tipo}.{nombre}" for tipo, nombre in (
     ("aws_apigatewayv2_api", "backend"), ("aws_apigatewayv2_integration", "backend"),
-    ("aws_apigatewayv2_route", "predeterminada"), ("aws_apigatewayv2_stage", "principal"),
-    ("aws_lambda_permission", "api")))
+    ("aws_apigatewayv2_route", 'publicada["api"]'), ("aws_apigatewayv2_route", 'publicada["login"]'),
+    ("aws_apigatewayv2_route", 'publicada["salud"]'), ("aws_apigatewayv2_route", 'publicada["sitemap"]'),
+    ("aws_apigatewayv2_stage", "principal"), ("aws_lambda_permission", "api"),
+    ("aws_cloudwatch_log_group", "acceso"), ("aws_cloudwatch_metric_alarm", 'this["5xx"]'),
+    ("aws_cloudwatch_metric_alarm", 'this["peticiones"]')))
 
 #: Los comandos que crean, reconcilian, leen o destruyen infraestructura. Todos
 #: deben conocer los tres roots; `inspeccionar-sdk` no toca Terraform.
@@ -256,6 +260,39 @@ class InventarioConscienteDeLosRootsTests(unittest.TestCase):
                 datos_vivos=True,
             )
 
+    def test_los_grupos_de_seguridad_legitimos_son_los_que_declara_la_red(self):
+        """Las listas se contrastan con Terraform: si la red gana un grupo, esto falla.
+
+        Task/032 creo el del endpoint de SSM y no lo anoto. `destruir` lo tomo por un
+        residuo y aborto tras retirar solo la API; `ciclo` rechazo su drift (Task/033).
+        """
+        bloques = {}
+        for archivo in sorted((ROOT / "terraform" / "modulos" / "red").glob("*.tf")):
+            bloques.update(re.findall(
+                r'^resource "aws_security_group" "(\w+)" \{\n(.*?)^\}', archivo.read_text(encoding="utf-8"),
+                flags=re.MULTILINE | re.DOTALL,
+            ))
+        declarados = [
+            "blog-lab" + re.search(r'^  name\s*=\s*"\$\{var\.nombre\}(-[a-z-]+)"$', bloque, re.MULTILINE)[1]
+            for bloque in bloques.values()
+        ]
+        self.assertIn("blog-lab-ssm", declarados)
+        self.assertEqual(sorted(lanzador.recursos_del_root_de_datos()["ec2_grupos"]), sorted(declarados))
+        lanzador.exigir_ausencia_en_el_destino(
+            self.inventario(ec2_grupos=declarados), bucket_de_medios_vivo=None, datos_vivos=True
+        )
+        self.assertEqual(
+            {d.direccion for d in lanzador.DRIFT_DEL_DESTINO_LOCAL_DE_DATOS if d.tipo == "aws_security_group"},
+            {f"module.red.aws_security_group.{recurso}" for recurso in bloques},
+        )
+
+    def test_el_grupo_del_endpoint_ssm_es_residuo_si_datos_ya_no_existe(self):
+        for grupos, vivos in ((["blog-lab-ssm"], False), (["blog-lab-ssm", "blog-lab-otro"], True)):
+            with self.subTest(grupos=grupos, datos_vivos=vivos), self.assertRaises(Exception):
+                lanzador.exigir_ausencia_en_el_destino(
+                    self.inventario(ec2_grupos=grupos), bucket_de_medios_vivo=None, datos_vivos=vivos
+                )
+
     def test_destruido_datos_su_vpc_si_es_residuo(self):
         with self.assertRaises(Exception):
             lanzador.exigir_ausencia_en_el_destino(
@@ -423,7 +460,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
             ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
         }))
         herramental, inicializados, _, _ = herramental_de_mentira(corredor)
-        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]):
+        with patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=[]):
             contrato = lanzador.preparar_los_roots_para(
                 'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
                 herramental=herramental,
@@ -437,7 +474,7 @@ class SemanticaDeOperacionesTests(unittest.TestCase):
             ('terraform-api', 'state'): '', ('terraform-api', 'output'): '{}',
         }))
         herramental, _, _, _ = herramental_de_mentira(corredor)
-        with patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=['blog-lab-api']):
+        with patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=['blog-lab-api-5xx']):
             with self.assertRaises(lanzador.ErrorDelLaboratorio):
                 lanzador.preparar_los_roots_para(
                     'destruir', Path('terraform.exe'), DESTINO, Path('actual.zip'),
@@ -656,7 +693,7 @@ class DestruirDesdeRunbookTests(unittest.TestCase):
                 stack.enter_context(patch.object(lanzador, nombre, valor))
             stack.enter_context(patch.object(lanzador.mod_destino, 'lock_de_escritura', return_value=nullcontext()))
             stack.enter_context(patch.object(lanzador.mod_verificacion, 'vaciar_bucket', vaciar))
-            stack.enter_context(patch.object(lanzador.mod_verificacion, 'apis_presentes', return_value=[]))
+            stack.enter_context(patch.object(lanzador.mod_verificacion, 'restos_de_la_api', return_value=[]))
             return lanzador.comando_destruir(SimpleNamespace())
 
     def test_destruye_aplicacion_y_datos_antes_de_vaciar_y_planificar_medios(self):

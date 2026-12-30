@@ -1,6 +1,6 @@
 variable "nombre" {
   type        = string
-  description = "Nombre de la HTTP API."
+  description = "Nombre de la HTTP API. Da nombre tambien a su registro y a sus alarmas."
 }
 
 variable "nombre_de_la_funcion" {
@@ -13,9 +13,13 @@ variable "arn_de_invocacion_de_la_funcion" {
   description = "invoke_arn de la funcion, que es lo que exige AWS_PROXY."
 }
 
-variable "nombre_del_stage" {
-  type        = string
-  description = "Stage de la API. Valor de laboratorio; produccion es de Task/033."
+variable "limites" {
+  type = object({
+    general    = object({ rafaga = number, por_segundo = number })
+    login      = object({ rafaga = number, por_segundo = number })
+    auxiliares = object({ rafaga = number, por_segundo = number })
+  })
+  description = "Limites de peticiones ya validados por el root. `auxiliares` se aplica a /health y a /sitemap.xml, cada una."
 }
 
 variable "timeout_ms" {

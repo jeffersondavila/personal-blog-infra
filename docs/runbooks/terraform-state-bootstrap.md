@@ -104,12 +104,17 @@ laboratorio pertenece a otro destino. Nunca `-migrate-state`, `-force-copy`, `st
 Aplicado el 2026-09-29: §27.6 del [reporte](../task-reports/TASK-030-report.md).
 
 Directorio privado del bootstrap:
-`%LOCALAPPDATA%/PersonalBlog/bootstrap/terraform-state/`.
-El state local original `terraform.tfstate` se conserva como evidencia protegida;
-`terraform-data/` contiene metadatos/providers y apunta a S3. **Parada humana
-tras validar el primer bootstrap:** no usar la copia local como segundo backend.
-Plan binario, JSON y logs están en este mismo directorio,
-**fuera de todos los checkouts Git**, incluso los ignorados.
+`%LOCALAPPDATA%/PersonalBlog/bootstrap/terraform-state/`, **fuera de todos los checkouts
+Git**, incluso los ignorados. Contiene `remote.tfbackend`, `bootstrap.tfvars.json` y
+`ultimo-estado.tfstate`, la última copia local del state. `init` crea ahí `terraform-data/`,
+con los metadatos que apuntan a S3 y el provider. **Parada humana tras validar el primer
+bootstrap:** no usar una copia local como segundo backend.
+
+**Evidencia privada, desde el 2026-12-28.** Los planes binarios, sus JSON, los logs y las
+lecturas de AWS de esta tarea están, junto con los de Task/028, Task/031 y Task/032, en
+`%LOCALAPPDATA%/PersonalBlog/evidencia/task028-a-task032.zip`. Dentro conservan la ruta que
+tenían en `PersonalBlog`. A su lado, `task028-a-task032-contenido.csv` da el tamaño, la fecha
+y el SHA-256 de cada archivo. El ZIP se retira al cerrar la ETAPA 10.
 
 ACL NTFS comprobada: herencia deshabilitada y acceso solo al usuario propietario
 y `SYSTEM`, heredable a archivos/subdirectorios. Se rechazan rutas con reparse points.
@@ -117,7 +122,8 @@ y `SYSTEM`, heredable a archivos/subdirectorios. Se rechazan rutas con reparse p
 explícitas (`SYSTEM` y el propietario) y **sin acceso** de `CodexSandboxUsers`. Un
 informe anterior de esta tarea afirmó lo contrario por medir el directorio ancestro;
 quedó rectificado en §17.6 del reporte. El root del bootstrap OIDC **sí** heredaba ese
-acceso y se endureció aparte (§18 del reporte).
+acceso y se endureció aparte (§18 del reporte). Desde el **2026-12-28** la herencia se corta
+en `PersonalBlog`: todo su contenido hereda acceso solo para el propietario y `SYSTEM`.
 La ACL es control de acceso, **no prueba cifrado de disco**; BitLocker/EFS no se
 declaran verificados. Nunca se escriben credenciales en HCL, tfvars o backend config.
 La configuración privada contiene solo el Account ID esperado, no credenciales.
@@ -130,21 +136,23 @@ El state OIDC repitió el mismo reinicio de lineage/serial al copiarse —serial
 local, 1 remoto— con recursos, outputs y check_results idénticos, y **no requirió
 refresh-only**: su plan de convergencia ya salió sin drift.
 
-H-030-1 escribió el primer state local, conservado en la ruta privada. H-030-2 creó
+H-030-1 escribió el primer state local, ya archivado como copia inactiva. H-030-2 creó
 backups AES256 de ambos roots mediante GPG con frase humana privada: descifrado,
-integridad y hashes idénticos demostrados antes de migrar. Se conservan las copias
-y la evidencia; la validación del primer bootstrap no sustituye esos backups. Un fallo parcial obliga a conservar
-ese state y capturar su backup; no se repite el apply ni se crea otro backend a ciegas.
+integridad y hashes idénticos demostrados antes de migrar. Las copias están en
+`%LOCALAPPDATA%/PersonalBlog/bootstrap-backups/terraform-state/`; la validación del primer
+bootstrap no sustituye esos backups. Un fallo parcial obliga a conservar ese state y capturar
+su backup; no se repite el apply ni se crea otro backend a ciegas.
 El state local OIDC dejó de ser el backend operativo al migrarse, pero **se conserva
-intacto** en su ruta privada junto a su `.backup` histórico; su archivado formal como
-backup inactivo pertenece al cierre de H-030-2.
+intacto**, junto a su `.backup` histórico. Los dos states locales están en
+`%LOCALAPPDATA%/PersonalBlog/bootstrap-backups/INACTIVE-HISTORICAL-STATES/`, como copias
+inactivas: nunca se usan como backend.
 
 ## 4. Comandos de la fase de preparación
 
 Esta fase preparatoria ya se ejecutó; los comandos se conservan como referencia,
-no como instrucción para repetir el apply. Desde la raíz de infra, con sesión humana
-vigente. Las variables siguientes son
-rutas, no secretos. El directorio privado, su ACL y `bootstrap.tfvars.json` deben
+no como instrucción para repetir el apply. Citan Terraform 1.16.2 y un plan que ya no
+están en esas rutas: la versión vigente es la de §1 y el plan está en el ZIP de §3. Desde la
+raíz de infra, con sesión humana vigente. Las variables siguientes son rutas, no secretos. El directorio privado, su ACL y `bootstrap.tfvars.json` deben
 existir y estar verificados; no usar `init` sin la configuración local explícita.
 
 ```powershell

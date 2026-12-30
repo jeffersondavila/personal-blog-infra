@@ -6,9 +6,15 @@ conocidos para recuperar CI: 39 HIGH de infraestructura y uno MEDIUM del backend
 cada ejecución.
 
 **Una CI verde no autoriza un despliegue.** El
-[gate de Lambda](../../scripts/lambda_gate/gate.py) no usa estas aceptaciones:
-exige cero hallazgos de `pip-audit` y cero accionables en el ZIP, en Terraform y en
-el provider. Hoy no pasaría.
+[gate de Lambda](../../scripts/lambda_gate/gate.py) exige cero hallazgos de
+`pip-audit` y cero accionables en el ZIP, en Terraform y en el provider. Estas
+aceptaciones, por sí solas, no lo cambian.
+
+> **2026-12-29.** El propietario aceptó además desplegar Task033 con los 13
+> hallazgos de Pillow, Terraform y el provider de esta lista. Es una
+> [excepción aparte](task033-api-gateway-design.md#151-decisiones-del-2026-12-29),
+> con su propia lista y las mismas fechas. Se desplegó ese día. S-09 y sus aceptaciones no
+> cambian.
 
 ## Fechas y corrección esperada
 

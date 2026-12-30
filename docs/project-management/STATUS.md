@@ -1,5 +1,58 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-29 (America/Guatemala) — Task033 Aprobada.**
+El usuario aprobó la tarea con la API desplegada, validada y **cerrada**. Están cumplidos doce
+de los trece criterios; el costo real sigue en seguimiento y se lee el 2026-12-31. Los 13
+hallazgos de su [deuda](#deuda-de-seguridad-de-task033) siguen sin corregir. El avance global
+alcanza **33/41 (≈ 80 %)** y la ETAPA 10, **4/7 (≈ 57 %)**. Quedan **8 Pendientes**.
+[Registro de aprobación](../task-reports/TASK-033-report.md#15-aprobación-de-task033).
+
+**2026-12-29 (America/Guatemala) — Task033 Lista para validación: desplegada, validada y cerrada.**
+La Lambda ejecuta el ZIP nuevo y la API existe en AWS con sus once recursos. Se validó
+durante cinco minutos y **quedó cerrada**, a la espera del aviso por correo de Task034.
+Doce de los trece criterios están cumplidos. El costo real se lee el 2026-12-31 y no
+bloquea la aprobación. Se desplegó con 13 hallazgos conocidos y **sin corregir**, que son
+[deuda](#deuda-de-seguridad-de-task033) con vencimiento. Avance sin cambios: **32/41**,
+ETAPA 10 **3/7**; **1 Lista para validación y 8 Pendientes**.
+[Reporte](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws) ·
+[Runbook](../runbooks/task033-api-gateway.md) ·
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md).
+
+**2026-12-29 (America/Guatemala) — Task033 En progreso, despliegue autorizado.**
+El usuario aceptó desplegar la API con los hallazgos conocidos de Pillow, Terraform y
+el provider de AWS, sin esperar versiones corregidas. Autorizó los dos planes y sus
+applies, solo si se cumplen las
+[condiciones del runbook](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada).
+El gate admite esos 13 hallazgos exactos, solo en esta tarea y hasta su vencimiento.
+**No están corregidos:** quedan como [deuda](#deuda-de-seguridad-de-task033). Avance
+sin cambios: **32/41**, ETAPA 10 **3/7**; **1 En progreso y 8 Pendientes**.
+[Decisiones](../architecture/task033-api-gateway-design.md#151-decisiones-del-2026-12-29) ·
+[Reporte](../task-reports/TASK-033-report.md).
+
+**2026-12-28 (America/Guatemala) — Task033 En progreso, fase offline terminada.**
+Los recursos de API Gateway, las dos fases nuevas del gate, el runbook y el límite de
+imágenes de 4 MiB están implementados y probados sin AWS. Con los informes reales de
+vulnerabilidades, el gate bloquea el despliegue por Pillow, Terraform y el provider.
+Ese día no había ninguna versión oficial corregida de las tres; el
+[procedimiento para adoptarlas](../runbooks/adoptar-versiones-corregidas.md) está
+ensayado. Tras una [revisión final](../task-reports/TASK-033-report.md#10-revisión-final),
+ocho de los trece criterios están cumplidos. Los otros cinco son del despliegue y la
+validación en AWS, que no están autorizados. Avance sin cambios: **32/41**, ETAPA 10
+**3/7**; **1 En progreso y 8 Pendientes**.
+[Reporte](../task-reports/TASK-033-report.md) ·
+[Runbook](../runbooks/task033-api-gateway.md) ·
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md).
+
+**2026-12-27 (America/Guatemala) — Task033 En progreso, implementación offline.**
+El usuario aprobó el diseño de API Gateway, con sus 13 decisiones y cuatro
+precisiones. Autorizó implementarlo offline: sin plan ni apply contra AWS y sin
+cambios en la Lambda desplegada. Esto no aprueba la tarea ni su despliegue, que exige
+versiones oficiales corregidas de Terraform, del provider de AWS y de Pillow, y
+autorización expresa. Avance sin cambios: **32/41**, ETAPA 10 **3/7**; **1 En
+progreso y 8 Pendientes**.
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
+[Diseño](../architecture/task033-api-gateway-design.md).
+
 **2026-12-27 (America/Guatemala) — Aceptación temporal de hallazgos de S-09.**
 Mantenimiento posterior a Task032, que sigue cerrada. Para recuperar CI, el
 usuario aceptó el riesgo de 39 HIGH de MinIO, Terraform, Floci y el provider
@@ -21,6 +74,24 @@ la reserva de la prueba. D-12 queda fijada para la operación inicial.
 Task040 recibe la observación prolongada y las pruebas de capacidad.
 S-09 conserva los 14 HIGH locales bajo mantenimiento posterior.
 [Validación final](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
+
+## Deuda de seguridad de Task033
+
+El 2026-12-29 el usuario aceptó el riesgo de estos 13 hallazgos para desplegar la API, y se
+desplegó ese día. Siguen sin corregir.
+
+| Hallazgos | Riesgo | Responsable | Vence después del (UTC) | Corrección |
+| --- | --- | --- | --- | --- |
+| **Pillow 13.0.0**, dentro de la Lambda: CVE-2026-137940, MEDIUM | Una división o un módulo de `ImageMath` puede terminar el proceso. La aplicación no usa `ImageMath` | Propietario del proyecto | 2027-01-09. Revisión el 2027-01-02 | Pillow 13.1.0, un ZIP nuevo y su despliegue |
+| **Terraform 1.17.1**, en el equipo del operador y en CI: 6 HIGH | Una respuesta de red o un archivo manipulados pueden agotar CPU o memoria o cerrar el programa. Con un proxy `https://`, el proxy podría ver una petición; aquí no se usa ninguno | Propietario del proyecto | 2027-01-31. Revisión el 2027-01-15 | Versión oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2, o posteriores |
+| **Provider de AWS 6.72.0**, en los mismos sitios: 6 HIGH | El mismo que Terraform | Propietario del proyecto | 2027-01-31. Revisión el 2027-01-15 | Versión oficial con Go 1.27.5 y `x/net` 0.64.0, o posteriores |
+
+- Al vencer, el gate bloquea cualquier despliegue nuevo y CI falla. **Lo ya desplegado no
+  cambia:** la Lambda sigue con Pillow 13.0.0 hasta que se despliegue un ZIP corregido.
+- Prorrogar una fecha exige otra decisión del propietario.
+- Lista exacta: [`excepcion.py`](../../scripts/lambda_gate/excepcion.py). Riesgo de cada CVE:
+  [aceptaciones de S-09](../architecture/s09-aceptaciones-temporales.md#riesgo-de-cada-cve).
+  Cómo corregirlos: [procedimiento](../runbooks/adoptar-versiones-corregidas.md).
 
 ## Registro de Task032 hasta la iteración 14
 
@@ -906,7 +977,7 @@ Ninguna prueba local acredita federación ni autorización real.
 | --- | --- |
 | **Tarea en ejecución** | Ninguna. |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
-| **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 3/7 aprobadas (≈ 43 %)** tras `Task/032`. ETAPA 09 **Completada 3/3** por Task/029. |
+| **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 4/7 aprobadas (≈ 57 %)** tras `Task/033`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
 | **Tarea anterior** | `Task/026-Runbooks-de-Despliegue` quedó **Aprobada** el 2026-09-15 y cerrada post-merge; `Task/026.1` corrigió dos frases transitorias y también quedó cerrada post-merge sin contar en las 41. ETAPA 08 permanece **Completada (4/4, 100 %)**. Los cinco runbooks están Vigentes; el modo `production` sigue bloqueado, el bucket de estado no existe y toda evidencia de Floci sigue siendo hipótesis local. [Ficha](../tasks/TASK-026-deployment-runbooks.md) · [Reporte](../task-reports/TASK-026-report.md) |
 | **Task/026 (historia)** | **Registro del 2026-09-15:** **`Task/026-Runbooks-de-Despliegue` — Aprobada** el 2026-09-15 mediante `approved: Task/026-Runbooks-de-Despliegue`; en aquella fecha `Task/027` aún estaba pendiente; fue aprobada después, el 2026-09-17. Rama creada sólo en infra desde `main` actualizado y limpio, SHA base `940a531827602ae04db37ddc5b15b5722500cc37`; backend y frontend en solo lectura, sin rama. Entrega cinco runbooks, destino explícito, binding de Floci fail-closed, planes humanos ligados a SHA-256, inspección `boto3` desde el ZIP y drift controlado. Ciclo real ejecutado contra el laboratorio: **21 recursos creados**, `GET /health` **200**, drift introducido y reconciliado, **dos `destroy`** con ausencia verificada por API y reconstrucción intermedia; **0 residuos Docker** al terminar. **202/202** pruebas y gates estáticos en verde, incluidos Compose, enlaces Markdown y **Gitleaks 8.30.1 en 0 hallazgos**. Dos defectos propios encontrados durante la ejecución real y corregidos con regresión: **DEF-026-1** (`botocore` no podía leer `endpoints.json` importando desde el ZIP) y **DEF-026-2** (la política IAM aparecía como actualización dependiente al recrear el SSM). **Rollback NO ejecutado: precondición ausente**, registrado sin fingir éxito y convertido en deuda con propietario. **Cero AWS real.** **APROBADA:** sus decisiones **D-026-A** a **D-026-J** pasan a **Aceptadas y Vigentes** sin ADR nuevo, los cinco runbooks pasan a **Vigentes**, y **el avance pasa de 25/41 ≈ 61 % a 26/41 ≈ 63 %**, completando la **ETAPA 08**. [Ficha](../tasks/TASK-026-deployment-runbooks.md) · [Reporte](../task-reports/TASK-026-report.md) |
@@ -946,17 +1017,18 @@ Ninguna prueba local acredita federación ni autorización real.
 | **Mantenimiento tras `Task/006`** | `Task/006.1-Corregir-Drift-Documental-Post-Merge` — **Aprobada** el 2026-08-21. Cierra el drift documental posterior a la fusión de `Task/006`. No cuenta en las 41 tareas |
 | **Tarea recién aprobada** | `Task/027-Configurar-Cuentas-y-Presupuestos` — **Aprobada** el 2026-09-17. Gates A–E y DoD completados con evidencia saneada; D-13 resuelta. El agente no operó el navegador ni recibió datos privados. [Ficha](../tasks/TASK-027-cloud-accounts-and-budgets.md) · [Reporte](../task-reports/TASK-027-report.md) |
 | **Mantenimiento consolidado** | `Task/027.1-Corregir-Regresion-S09-MinIO` — **Aprobada** el 2026-09-21 y publicada en `39b6d59`; integrada en esta rama con `merge --no-ff`, con su historial íntegro. Es mantenimiento: **fuera de las 41** y **sin efecto en el avance**. |
-| **Última tarea canónica aprobada** | `Task/032-Desplegar-AWS-Lambda` — **Aprobada** el 2026-12-27. H-032-1 a H-032-5 completos. Lambda privada con SSM en dos AZ, RDS con TLS y S3. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Reporte](../task-reports/TASK-032-report.md#23-aprobación-de-task032) |
+| **Última tarea canónica aprobada** | `Task/033-Desplegar-API-Gateway` — **Aprobada** el 2026-12-29. Lambda actualizada y API Gateway creada y validada en AWS. La API queda **cerrada** hasta que `Task/034` tenga el aviso por correo. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Reporte](../task-reports/TASK-033-report.md#15-aprobación-de-task033) |
+| **Task/032 — aprobación histórica** | `Task/032-Desplegar-AWS-Lambda` — **Aprobada** el 2026-12-27. **Tercera de la ETAPA 10 (3/7)**; el avance pasó a **32/41 ≈ 78 %**. H-032-1 a H-032-5 completos. Lambda privada con SSM en dos AZ, RDS con TLS y S3. [Ficha](../tasks/TASK-032-deploy-aws-lambda.md) · [Reporte](../task-reports/TASK-032-report.md#23-aprobación-de-task032) |
 | **Task/031 — aprobación histórica** | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` — **Aprobada** el 2026-10-21 mediante `approved: Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch`, con la aceptación expresa de las excepciones 5, 6 y 8. **Segunda de la ETAPA 10 (2/7)**; el avance pasó a **31/41 ≈ 76 %**. Root `terraform-datos` convergente 0/0/0 con 39 recursos: red privada sin NAT, RDS privada con TLS forzado y cifrado `aws/rds`, credenciales SQL en SSM `SecureString`, 8 alarmas de D-11 sin acciones, rol de D-20 y ejecutora privada de D-24; PITR real con integridad (RPO 180 s, RTO 774 s). **D-20 Resuelta**; **D-11 y D-19 seguían abiertas al cierre de Task031**. Solo infra; backend y frontend sin rama. [Ficha](../tasks/TASK-031-deploy-network-rds-ssm-cloudwatch.md) · [Reporte §52](../task-reports/TASK-031-report.md#52-aprobación-y-cierre-2026-10-21) |
 | **Task/030 — aprobación histórica** | `Task/030-Desplegar-Amazon-S3` — **Aprobada** el 2026-09-29 mediante `approved: Task/030-Desplegar-Amazon-S3`. **Primera de la ETAPA 10 (1/7)**; el avance pasa a **30/41 ≈ 73 %**. Bootstrap **D-06** en S3 con lock nativo, **EX-028-C7 Extinguida**, **D-08 Resuelta (MVP)**, bucket de medios productivo en `terraform-medios` **0/0/0 con drift 0**, `S3Storage` validado contra AWS real y **DEF-030-1/2/3** cerrados. **`B-016-1` sigue abierto.** Ramas en infra y backend; frontend sin rama. [Ficha](../tasks/TASK-030-deploy-amazon-s3.md) · [Reporte](../task-reports/TASK-030-report.md) |
 | **Task/029 — aprobación histórica** | `Task/029-Preparar-PostgreSQL-Produccion-en-RDS` — **Aprobada** el 2026-09-27 mediante `approved: Task/029-Preparar-PostgreSQL-Produccion-en-RDS`. **Cierra la ETAPA 09 (3/3)** y el avance pasa a **29/41 ≈ 71 %**. **D-22**, **D-23**, **D-24** y **D-10** quedan **Resueltas** y **EX-029-D13** **Aceptada y Vigente**; **D-12 sigue abierta**. Ejecutada en dos rondas en la misma rama. Solo en infra, creada desde `main` limpio en `d96d5d5` con `HEAD == main` verificado. **Cero recursos AWS, cero `apply`, cero secretos, cero cambios en Billing.** Dejó **D-22**, **D-23**, **D-24** y **D-10** **Resueltas** y **EX-029-D13** **Aceptada y Vigente**, con el presupuesto preliminar de **D-12**, que **sigue abierta**. **Las cuatro decisiones humanas quedaron resueltas por el usuario el mismo día:** región **us-east-2**; **EX-029-D13**, excepción acotada y fechada al sublímite AWS —**techo global de USD 20/mes intacto**—; créditos verificados **USD 120** con límite **2027-03-15**; y **se conserva el plan gratuito**, con la continuidad diferida a una decisión fechada. Consecuencia obligatoria: **D-10 incorpora una vía de salida fuera de la cuenta**, porque los *backups* administrados no sobreviven a su cierre (**R-47**). **No queda ninguna decisión humana pendiente en su alcance.** [Ficha](../tasks/TASK-029-prepare-production-postgresql-rds.md) · [Reporte](../task-reports/TASK-029-report.md) · [Decisiones](../architecture/production-postgresql-rds-decisions.md) |
-| **Próxima tarea prevista** | `Task/033-Desplegar-API-Gateway` — **Pendiente, no iniciada**. Solo después de cerrar Task032 y del flujo de normalización de [WORKFLOW §2.1](WORKFLOW.md). |
-| **Avance global** | **32/41 ≈ 78 %** tras `Task/032` (2026-12-27). Las tareas de mantenimiento se computan por separado. |
+| **Próxima tarea prevista** | `Task/034-Desplegar-Cloudflare-Pages` — **Pendiente, no iniciada**. Solo después de cerrar Task033 y del flujo de normalización de [WORKFLOW §2.1](WORKFLOW.md). |
+| **Avance global** | **33/41 ≈ 80 %** tras `Task/033` (2026-12-29). Las tareas de mantenimiento se computan por separado. |
 | **Correcciones heredadas Task020** | Observado el 2026-09-09: STAGE-06 tenía avance 0 %, README backend §3 describía Task010/ETAPA 03 y head 0002, y el Total de ROADMAP conservaba 18 / 44 %. Las tres contradicciones D preexistentes se corrigieron con autorización expresa durante el preflight; **B-020-3A** (D) y **B-020-3B** (C) en el reporte de Task019 también. **Todas resueltas.** No reabren Task019 ni Task019.1 |
 | **Defectos reales que destapó el baseline de Task020** | Medido el 2026-09-10 al resolver las dependencias en Linux, invisible hasta entonces: `anyio` 4.15.0 marcó obsoleto `anyio.abc.BlockingPortal`, que `starlette.testclient` sigue usando, y `pytest -W error` fallaba al recolectar; se acotó `anyio<4.15` con la medición escrita junto a la dependencia. Y `pip-audit` devolvió **3 vulnerabilidades con corrección publicada** en `httpx2` 2.10.0, una **HIGH** (CVE-2026-84382, CVSS 7.5): la tarea se detuvo y el usuario autorizó subir a 2.12.0. Ninguno de los dos afecta a la imagen de producción |
 | **Bloqueos activos** | **Ninguno abierto.** **No existe defecto bloqueante demostrado atribuible a `Task/023`.** **H-023-3** no es un bloqueo: es una **observación abierta no diagnosticada** —un fallo de `test_dos_publicaciones_simultaneas_solo_prosperan_una` en una ejecución completa, sin traza conservada y **no reproducido** en ocho intentos posteriores—. No se declara resuelto, no se declara descartado y **no se atribuye al adaptador Lambda**, que no participa en el camino de código de ese test. **Debe vigilarse en la CI**; si reaparece, el cierre **se detiene** y se analiza. **B-020.3-C — RESUELTO** el 2026-09-12: el gate Trivy de la imagen backend pasó de 12 hallazgos accionables (9 HIGH, 3 CRITICAL, exit 1) a **0 accionables, exit 0**, tras autorización explícita del usuario para aplicar las actualizaciones de seguridad de Debian en la etapa `runtime` del Dockerfile. La política S-09 no se relajó: sigue siendo `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`, sin `.trivyignore` ni baseline de backend. **Historia preservada:** `Task/021` cerró aprobada el 2026-09-12 sin bloqueos abiertos. **Antecedente histórico:** el bloqueo del 2026-09-12 UTC —acceso **anónimo** a **ese manifiesto** de MinIO rechazado con **HTTP 401 / `UNAUTHORIZED`** en el run `34663425054` sobre `94c5e67`, dos intentos— se conserva como **hecho histórico** y no se reescribe. No se afirma que Docker Hub esté roto, privado o retirado: solo se demostró esa denegación durante esos intentos. La vía de salida está **autorizada explícitamente**: tomar MinIO desde **Quay**, con el **mismo release**, el **mismo digest** `sha256:14cea…`, contenido OCI idéntico verificado byte a byte y las **mismas 100** identidades aceptadas. No se cambian imágenes, versiones, baseline, política, *settings* ni secretos. **R-018-3** sigue **ABIERTO**. **Antecedente del 2026-09-11:** La detención por tres identidades CRITICAL→HIGH de CVE-2026-56854 quedó resuelta al sustituir exclusivamente esas severidades tras autorización explícita; gate local verde y ejecución 34636624843 conforme sobre 43c1bf2, observada el mismo día. **B-021-3** quedó **Resuelto** el 2026-09-11 por decisión explícita del usuario: S-09 de infraestructura usa **tolerancia cero** en las imágenes que construye el proyecto y **baseline exacto de riesgo aceptado** en las de terceros fijadas por digest. El residual de MinIO y Portainer **no se corrige ni se oculta**: queda enumerado, ligado a su digest y vigilado por la CI, que falla ante cualquier hallazgo accionable nuevo. **B-021-1** y **B-021-2**, D documentales heredadas, se corrigieron con autorización explícita durante el preflight del 2026-09-10. **Antecedentes del cierre de 2026-09-10:** Task020 cerró sin bloqueos: B-020-1/2/3 se resolvieron con autorización en el preflight, D-020-1/2/3 en la revisión previa a la aprobación, y los dos defectos reales del baseline se corrigieron. **B-020-4** y **B-020-5**, detectados durante el cierre aprobado de `Task/020` y **fuera de su alcance**, los corrigió `Task/020.1`, **Aprobada** el 2026-09-10. **B-020-4:** el registro histórico de `Task/002.1` (mantenimiento de 2026-07-26) llevaba una fila «Avance global» con **44 % — 18 de 41**, un contador vivo dentro de un registro histórico que no era cierto en esa fecha ni después; el valor real de aquel día, **2 de 41 ≈ 5 %**, quedó probado en el commit `700be94` y restaurado con su fecha. **B-020-5:** había **cinco** encabezados «Última tarea aprobada» simultáneos, porque cada tarea añadía el suyo sin degradar el anterior; ahora queda **uno**, el de `Task/020`, y los cuatro heredados pasaron a encabezados históricos. `Task/016` quedó **Aprobada** con **4 limitaciones acotadas**, cada una con propietario: **B-016-1** `og:image` por contenido — **sigue ABIERTO** tras resolverse **D-08** para el MVP el 2026-09-28: su decisión 4 es que **no exista** URL estable por contenido, así que la limitación queda **aceptada como producto**, no desbloqueada (**D-08**, `Task/030`) · **B-016-2** Open Graph por URL sin JavaScript (**D-21** / **ADR-009**, sin tarea asignada) · **B-016-3** código HTTP `404` real (`Task/034`) · **B-016-4** evidencia con contenido real (`Task/022`) — **RESUELTO** el 2026-09-12 con la aprobación de `Task/022`: la semilla local creó el administrador y el perfil, y el recorrido administrativo real generó contenido publicado con imágenes, de modo que la evidencia que faltaba ya existe. **B-015-1** sigue **resuelto** por `Task/012.1` |
 | **Riesgos abiertos** | **47** (R-01, **R-08**, **R-14** y **R-41** cerrados —este último **por no aplicabilidad** el 2026-09-27, `Task/028.2`—; **R-021-1**, el residual de la imagen de Portainer, añadido el 2026-09-11 por `Task/021`, con su tabla en la sección de riesgos; **R-14** lo cierra la aprobación de `Task/020` el 2026-09-10; **R-018-1** a **R-018-4** añadidos el 2026-09-07 por `Task/018`, registrados con su tabla en la sección de riesgos; **R-29** a **R-35** abiertos desde el 2026-08-15; **R-36** añadido en `Task/005.6`; **R-37** en `Task/005.7`; **R-38** a **R-42** desde el 2026-08-23, `Task/006.2`; **R-43** a **R-46** desde el 2026-09-01, `Task/011`; **R-016-1** a **R-016-11** desde el 2026-09-05 con la definición de `Task/016`, registrados en su ficha §16) *(`Task/028.2`, 2026-09-27: el recuento baja de 48 a 47 por el cierre de **R-41**; R-29 a R-40 y R-42 siguen abiertos, reformulados para RDS.)* *(`Task/029`, 2026-09-27: el recuento sube de 47 a **48** con **R-47**, el cierre automático de la cuenta en el Free Plan. **ID nuevo y no reutilizable**: `Task/028.2` acordó no crear IDs para los riesgos del cambio a RDS porque cabían en los existentes, y este **no cabe** — no es costo imprevisto (**R-02**) ni error humano (**R-35**), sino el ciclo de vida del plan de la cuenta, que ningún ID cubría.)* |
-| **Decisiones abiertas** | **5** de 24 IDs: D-07, D-11, D-12, D-19 y D-21. **16** resueltas —D-10, D-22, D-23 y D-24 el 2026-09-27 con `Task/029`; **D-08** el 2026-09-28 con `Task/030`, alcance MVP; **D-20** el 2026-10-21 con `Task/031`— y **3 cerradas por no aplicabilidad** (D-16 a D-18). **D-12 sigue abierta** con su presupuesto preliminar aprobado; la cierra `Task/032` con medición. **D-11 sigue abierta**: el alertamiento efectivo y la calibración de `memoria` son de `Task/040`; **D-19**, con la comprobación del trial en `Task/041`. Excepción vigente: **EX-029-D13**, que acota el sublímite AWS de **D-13** hasta el agotamiento de los créditos o el **2027-03-15** |
+| **Decisiones abiertas** | **4** de 24 IDs: D-07, D-11, D-19 y D-21. **17** resueltas —D-10, D-22, D-23 y D-24 el 2026-09-27 con `Task/029`; **D-08** el 2026-09-28 con `Task/030`, alcance MVP; **D-20** el 2026-10-21 con `Task/031`; **D-12** el 2026-12-06 con `Task/032`, configuración inicial— y **3 cerradas por no aplicabilidad** (D-16 a D-18). La medición prolongada de **D-12** es de `Task/040`. **D-11 sigue abierta**: el alertamiento efectivo y la calibración de `memoria` son de `Task/040`; **D-19**, con la comprobación del trial en `Task/041`. Excepción vigente: **EX-029-D13**, que acota el sublímite AWS de **D-13** hasta el agotamiento de los créditos o el **2027-03-15** |
 
 > **Recuento tras la aprobación de `Task/018`, 2026-09-08:**
 > **18 de 41 — 44 %**; ETAPA 05 **Completada, 3 de 3 — 100 %**.
@@ -3384,19 +3456,19 @@ normalización `main → dev` se completó, lo que habilitó el inicio de `Task/
 | 07 — Validación Local | 1 | **1** | **100 %** — **completada** el 2026-09-12 (`Task/022`) |
 | 08 — Preparación Cloud + AWS Local Parity | 4 | **4** | **100 %** — **completada** el 2026-09-15 (`Task/026`) |
 | 09 — Cuentas y Seguridad Cloud | 3 | **3** | **100 %** — **completada** el 2026-09-27 (`Task/029`) |
-| 10 — Despliegue Cloud | 7 | **3** | **≈ 43 %** — **En progreso**, con `Task/030`, `Task/031` y `Task/032` aprobadas |
+| 10 — Despliegue Cloud | 7 | **4** | **≈ 57 %** — **En progreso**, con `Task/030` a `Task/033` aprobadas |
 | 11 — Automatización de Despliegues | 3 | 0 | 0 % |
 | 12 — Lanzamiento y Operación | 2 | 0 | 0 % |
-| **Total** | **41** | **32** | **≈ 78 %** |
+| **Total** | **41** | **33** | **≈ 80 %** |
 
 Distribución por estado:
 
 | Estado | Tareas |
 | --- | --- |
-| Pendiente | **9** — Task/033–Task/041 |
+| Pendiente | **8** — Task/034–Task/041 |
 | En progreso | **0** |
 | Lista para validación | **0** |
-| **Aprobada** | **32** |
+| **Aprobada** | **33** |
 | Bloqueada | 0 |
 | Descartada | 0 |
 | **Total** | **41** |
@@ -3457,7 +3529,7 @@ Distribución por estado:
 | R-43 | **El bloqueo de cuenta puede dejar fuera al único administrador.** Cinco fallos consecutivos bloquean la cuenta quince minutos, y durante ese tiempo la API responde **exactamente igual** que ante unas credenciales inválidas —decisión deliberada, porque distinguirlo permitiría averiguar que ese correo existe—. El propietario que se equivoque cinco veces verá «credenciales inválidas» sin saber por qué. | Medio | El bloqueo es **temporal y no se alarga**: un intento durante el bloqueo no desplaza `locked_until`, así que nadie puede mantenerlo indefinidamente. Umbral y duración son configurables. El motivo real queda en la auditoría (`authentication.account_locked`) y en el log, que es donde el operador puede consultarlo. | `Task/018` (endurecimiento) · `Task/022` (validación local *production-like*) | **Abierto** |
 | R-44 | **Las tablas de estado de autenticación crecen de forma monótona.** **Ninguna** tiene purga productiva: no hay procesos residentes, porque el backend debe funcionar igual en Lambda (software-architecture.md §6). (a) **`login_rate_limits`** —**la fuente de crecimiento potencialmente mayor**— escribe una fila por dirección IP observada, así que con tráfico hostil sostenido acumula filas indefinidamente. (b) **`administrator_sessions`** escribe una fila por **inicio de sesión con éxito**, y las caducadas o revocadas **no desaparecen**: `RepositorioSqlDeSesiones` solo crea, busca la vigente y revoca. | Bajo | El volumen es despreciable en un blog personal —una dirección por fila en (a); con un único administrador, la tasa de (b) es pequeña— y ninguna de las dos tablas alimenta un listado. La purga es una sentencia periódica sobre filas caducadas o revocadas; corresponde a operación, no a la aplicación. | `Task/018` o `Task/029` (operación) | **Abierto** |
 | R-45 | **La imagen de despliegue incorpora una dependencia binaria nueva.** `argon2-cffi` no es Python puro: necesita una rueda compilada para el destino Linux/Lambda. Un empaquetado en una plataforma equivocada produciría un artefacto que **no arranca en producción**, y el fallo aparecería en el despliegue, no en el desarrollo. | Medio | Verificado en `Task/011` que **existe rueda `manylinux_2_17_x86_64`** para Python 3.12 —`argon2_cffi_bindings-…-cp36-abi3-manylinux…whl`, 86 KB, `abi3`, por tanto independiente de la versión concreta de CPython—, descargándola explícitamente con `--platform`. **La imagen no se reconstruyó** en esta tarea. | Comprobación del usuario · `Task/024` y `Task/032` al empaquetar | **Abierto** |
-| R-46 | **La confianza en proxies no está fijada para ningún despliegue real.** `BLOG_TRUSTED_PROXY_HOP_COUNT` vale `0` por defecto, lo que **ignora `X-Forwarded-For`** y usa la dirección del par TCP. Detrás de Traefik o de API Gateway esa dirección es la del proxy, así que **todo el tráfico caería en una única partición** del límite de tasa y la auditoría registraría siempre la misma IP. | Medio | El valor por defecto es el **seguro**: creerse la cabecera sin proxy de confianza permitiría falsificar una dirección por intento y anular el límite. El mecanismo existe y está probado en ambos sentidos; lo que falta es **decidir el número de saltos** de cada despliegue. | Runbook del entorno local · `Task/033` (API Gateway) | **Abierto** |
+| R-46 | **La confianza en proxies no está fijada para ningún despliegue real.** `BLOG_TRUSTED_PROXY_HOP_COUNT` vale `0` por defecto, lo que **ignora `X-Forwarded-For`** y usa la dirección del par TCP. Detrás de Traefik o de API Gateway esa dirección es la del proxy, así que **todo el tráfico caería en una única partición** del límite de tasa y la auditoría registraría siempre la misma IP. | Medio | El valor por defecto es el **seguro**: creerse la cabecera sin proxy de confianza permitiría falsificar una dirección por intento y anular el límite. El mecanismo existe y está probado en ambos sentidos; lo que falta es **decidir el número de saltos** de cada despliegue. *(Precisión de `Task/033`, 2026-12-27: con API Gateway y Mangum el backend recibe la dirección del cliente, no la de un proxy. Aprobados **0 saltos**, demostrados con pruebas: [diseño §7](../architecture/task033-api-gateway-design.md#7-r-46--saltos-de-proxy-de-confianza). Desde el 2026-12-29 la Lambda desplegada los fija. Falta comprobarlo en AWS con accesos fallidos, que necesita las tablas de `Task/036`.)* | `Task/036` (comprobación en AWS) | **Abierto** |
 
 ---
 
@@ -3520,7 +3592,7 @@ operativo. La formulación original se conserva abajo como historia.
 | **R-36** | Redacción del log cerrada en el plano local por `Task/017`; quedaba el endurecimiento | Cabeceras `Authorization`, `Cookie` y `Set-Cookie` completas, contraseña **y usuario** de una URL autenticada, y claves con guion o guion bajo | Señuelos en mensaje, contexto y **cadena de excepciones**, en `json` y `text`; idempotencia comprobada; el diagnóstico y el `request_id` sobreviven | **Cerrado en el plano local.** Sigue abierto solo para la telemetría **exportada**, que es **O-09** | `Task/029`, `Task/040` |
 | **R-43** | Bloqueo temporal puede dejar fuera al único administrador | **No se reescribió nada.** Se auditó y se registró la evidencia existente | 14 pruebas unitarias y 11 de integración: umbral, el bloqueo **no se alarga** con fallos durante el bloqueo, vencimiento, concurrencia y respuesta **indistinguible** de credenciales inválidas | **Abierto.** Es una propiedad asumida del diseño, no un defecto | Recuperación operativa; `Task/029` |
 | **R-44** | Tablas de estado de autenticación que crecen sin purga | **No se introdujo ningún proceso residente**, por decisión: contradiría el destino Lambda | Búsqueda dirigida: no hay *scheduler*, ni tarea de fondo, ni `cron` en el backend | **Abierto y diferido a propósito** | `Task/029` (operación) |
-| **R-46** | Confianza en proxies sin fijar para ningún despliegue | El Compose local fija `BLOG_TRUSTED_PROXY_HOP_COUNT=0`, el valor **fail-closed** | Pruebas de `Task/011` en ambos sentidos: cabecera falsificada **no** evade el límite; con proxy declarado **sí** se atiende | **Abierto.** Lo que falta es decidir los saltos de cada despliegue real | `Task/033` |
+| **R-46** | Confianza en proxies sin fijar para ningún despliegue | El Compose local fija `BLOG_TRUSTED_PROXY_HOP_COUNT=0`, el valor **fail-closed** | Pruebas de `Task/011` en ambos sentidos: cabecera falsificada **no** evade el límite; con proxy declarado **sí** se atiende | **Abierto.** Lo que falta es decidir los saltos de cada despliegue real. Aprobados **0** para API Gateway el 2026-12-27 y fijados en la Lambda desplegada el 2026-12-29; falta comprobarlo en AWS con las tablas de `Task/036` | `Task/036` |
 
 **Riesgos nuevos que `Task/018` descubre**, y que **no existían antes de la tarea**:
 
@@ -3717,7 +3789,7 @@ existentes con controles explícitos:
 | `Task/030-Desplegar-Amazon-S3` | 10 | infra, backend (DEF-030-1) | **Aprobada** (2026-09-29) |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
 | `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | **Aprobada** (2026-12-27) |
-| `Task/033-Desplegar-API-Gateway` | 10 | infra | Pendiente |
+| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | **Aprobada** (2026-12-29) |
 | `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |
 | `Task/036-Publicar-Primer-Contenido` | 10 | backend, frontend (+ infra si **D-24**/**R-44** lo requieren) | Pendiente |

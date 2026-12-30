@@ -9,7 +9,9 @@ provider "aws" {
 
   endpoints {
     apigatewayv2 = var.endpoints_aws.apigatewayv2
+    cloudwatch   = var.endpoints_aws.cloudwatch
     lambda       = var.endpoints_aws.lambda
+    logs         = var.endpoints_aws.logs
     sts          = var.endpoints_aws.sts
   }
 
