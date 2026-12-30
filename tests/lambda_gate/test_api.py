@@ -1,4 +1,4 @@
-"""Fase `api`: exactamente las once altas aprobadas, sobre una función ya actualizada.
+"""Fase `api`: exactamente las trece altas aprobadas, sobre una función ya actualizada.
 
 `plan_de_api_observado.json` es un plan de `terraform-api` que Terraform 1.17.1
 produjo contra Floci con valores con forma de producción. Se redujo a las claves
@@ -16,9 +16,11 @@ from scripts.lambda_gate.api import (
     API,
     INTEGRACION,
     PERMISO,
+    POLITICA_DEL_TOPICO,
     REGISTRO,
     RUTAS,
     STAGE,
+    TOPICO,
     comprobar_alta_de_api,
     direccion_de_alarma,
     direccion_de_ruta,
@@ -86,7 +88,7 @@ class AltaDeLaApi(unittest.TestCase):
             with self.subTest(cambios=cambios):
                 self.comprobar_bloqueo("API_PLAN_INCOMPLETO_O_DRIFT", lambda e: e.plan.update(cambios))
 
-    def test_solo_las_once_altas(self):
+    def test_solo_las_trece_altas(self):
         def cambio(**valores):
             return lambda e: e.recurso(API)["change"].update(valores)
 
@@ -116,7 +118,7 @@ class AltaDeLaApi(unittest.TestCase):
         for direccion, valores in {
             API: {
                 "name": "otra", "protocol_type": "WEBSOCKET", "ip_address_type": "dualstack", "region": "us-east-1",
-                "disable_execute_api_endpoint": True, "cors_configuration": [{"allow_origins": ["*"]}],
+                "disable_execute_api_endpoint": False, "cors_configuration": [{"allow_origins": ["*"]}],
                 "route_key": "$default", "target": otra, "body": "{}", "tags": {"ajena": "si"},
             },
             INTEGRACION: {
@@ -134,10 +136,12 @@ class AltaDeLaApi(unittest.TestCase):
                       "function_url_auth_type": "NONE", "qualifier": "1"},
             REGISTRO: {"name": "/aws/apigateway/otra", "retention_in_days": 0, "skip_destroy": True},
             direccion_de_alarma("5xx"): {
-                "threshold": 500, "period": 3600, "metric_name": "4xx", "actions_enabled": True,
+                "threshold": 500, "period": 3600, "metric_name": "4xx", "actions_enabled": False,
                 "alarm_actions": ["arn:aws:sns:us-east-2:111122223333:otro"], "treat_missing_data": "breaching",
             },
             direccion_de_alarma("peticiones"): {"threshold": 1000000, "datapoints_to_alarm": 1, "statistic": "Average"},
+            TOPICO: {"name": "otro", "fifo_topic": True, "kms_master_key_id": "alias/aws/sns"},
+            POLITICA_DEL_TOPICO: {"policy": '{"Version": "2012-10-17", "Statement": []}'},
         }.items():
             for atributo, valor in valores.items():
                 with self.subTest(recurso=direccion, atributo=atributo):
@@ -214,6 +218,9 @@ class AltaDeLaApi(unittest.TestCase):
             "stage": referencia("aws_apigatewayv2_stage.principal", "api_id", "var.otra_api"),
             "registro": referencia("aws_apigatewayv2_stage.principal", "destination_arn", "aws_cloudwatch_log_group.otro.arn"),
             "alarma": referencia("aws_cloudwatch_metric_alarm.this", "dimensions", "var.otra_api"),
+            "aviso": referencia("aws_cloudwatch_metric_alarm.this", "alarm_actions", "aws_sns_topic.otro.arn"),
+            "vuelta": referencia("aws_cloudwatch_metric_alarm.this", "ok_actions", "aws_sns_topic.otro.arn"),
+            "politica": referencia("aws_sns_topic_policy.avisos", "arn", "aws_sns_topic.otro.arn"),
         })
 
     def test_la_configuracion_es_la_del_modulo_compartido(self):
@@ -241,6 +248,7 @@ class AltaDeLaApi(unittest.TestCase):
             "cuenta": "444455556666", "region": "us-east-1", "prefijo": "otro", "laboratorio": True, "limites": limites,
             "endpoints_aws": {"apigatewayv2": "http://127.0.0.1:4566"}, "nombre_de_la_funcion": "otra",
             "arn_de_invocacion_de_la_funcion": "arn:aws:apigateway:us-east-2:lambda:path/otra", "lambda_timeout_s": 60,
+            "api_cerrada": False,
         }.items():
             with self.subTest(variable=nombre):
                 self.comprobar_bloqueo("API_INPUTS", lambda e: e.plan["variables"].update({nombre: {"value": valor}}))

@@ -56,7 +56,8 @@ ESTADO_DE_API = "\n".join(f"module.api_http.{tipo}.{nombre}" for tipo, nombre in
     ("aws_apigatewayv2_route", 'publicada["salud"]'), ("aws_apigatewayv2_route", 'publicada["sitemap"]'),
     ("aws_apigatewayv2_stage", "principal"), ("aws_lambda_permission", "api"),
     ("aws_cloudwatch_log_group", "acceso"), ("aws_cloudwatch_metric_alarm", 'this["5xx"]'),
-    ("aws_cloudwatch_metric_alarm", 'this["peticiones"]')))
+    ("aws_cloudwatch_metric_alarm", 'this["peticiones"]'),
+    ("aws_sns_topic", "avisos"), ("aws_sns_topic_policy", "avisos")))
 
 #: Los comandos que crean, reconcilian, leen o destruyen infraestructura. Todos
 #: deben conocer los tres roots; `inspeccionar-sdk` no toca Terraform.
@@ -241,6 +242,7 @@ class InventarioConscienteDeLosRootsTests(unittest.TestCase):
             "rds_parametros": [],
             "logs_rds": [],
             "ssm_datos": [],
+            "sns": [],
         }
         base.update({clave: list(valor) for clave, valor in datos.items()})
         return base

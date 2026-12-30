@@ -53,7 +53,7 @@ class InventarioApiGatewayTests(unittest.TestCase):
              patch.object(modulo, "grupos_de_seguridad_presentes", return_value=[]), \
              patch.object(modulo, "instancias_rds_presentes", return_value=[]), \
              patch.object(modulo, "grupos_de_subredes_rds_presentes", return_value=[]), \
-             patch.object(modulo, "grupos_de_parametros_rds_presentes", return_value=[]),              patch.object(modulo, "alarmas_presentes", return_value=[]),              patch.object(modulo, "roles_presentes", return_value=[]):
+             patch.object(modulo, "grupos_de_parametros_rds_presentes", return_value=[]),              patch.object(modulo, "alarmas_presentes", return_value=[]),              patch.object(modulo, "topicos_presentes", return_value=[]),              patch.object(modulo, "roles_presentes", return_value=[]):
             observado = lanzador.inventario_del_destino(object())
         self.assertEqual(observado["apigatewayv2"], ["blog-lab-api"])
         with self.assertRaises(inventario.ErrorDeInventario):

@@ -36,7 +36,7 @@ def destino():
 def inventario(**valores):
     base = {clave: [] for clave in ("s3", "lambda", "apigatewayv2", "logs", "ssm", "ec2_vpc", "ec2_grupos",
                                     "rds_instancias", "rds_subredes", "rds_parametros", "logs_rds", "ssm_datos",
-                                    "cloudwatch_alarmas", "iam_roles_datos")}
+                                    "cloudwatch_alarmas", "iam_roles_datos", "sns")}
     base.update(valores)
     return base
 

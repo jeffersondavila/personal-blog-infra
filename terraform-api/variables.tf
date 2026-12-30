@@ -27,10 +27,11 @@ variable "endpoints_aws" {
     cloudwatch   = optional(string)
     lambda       = optional(string)
     logs         = optional(string)
+    sns          = optional(string)
     sts          = optional(string)
   })
   default     = {}
-  description = "Endpoints locales validados; vacios en AWS. Lambda administra el permiso; logs y cloudwatch, el registro y las alarmas."
+  description = "Endpoints locales validados; vacios en AWS. Lambda administra el permiso; logs, cloudwatch y sns, el registro, las alarmas y su aviso."
 }
 
 variable "prefijo" {
@@ -44,6 +45,13 @@ variable "prefijo" {
 variable "etiquetas" {
   type    = map(string)
   default = {}
+}
+
+# Sin valor por defecto a proposito: aplicar este root no puede reabrir la API por olvido.
+variable "api_cerrada" {
+  type        = bool
+  nullable    = false
+  description = "Declara si la API queda cerrada. Debe decir lo mismo que el ultimo cierre o reapertura por comando."
 }
 
 variable "nombre_de_la_funcion" {

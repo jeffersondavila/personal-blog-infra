@@ -8,6 +8,11 @@ output "endpoint" {
   description = "Endpoint que devuelve el destino. Es la URL del smoke del camino critico."
 }
 
+output "cerrada" {
+  value       = aws_apigatewayv2_api.backend.disable_execute_api_endpoint
+  description = "Si la API quedo declarada cerrada, para comprobar lo que transporta el root."
+}
+
 output "nombre_del_stage" {
   value       = aws_apigatewayv2_stage.principal.name
   description = "Stage desplegado."

@@ -1,6 +1,21 @@
 variable "nombre" {
   type        = string
-  description = "Nombre de la HTTP API. Da nombre tambien a su registro y a sus alarmas."
+  description = "Nombre de la HTTP API. Da nombre tambien a su registro, a sus alarmas y a su topico de avisos."
+}
+
+variable "cuenta" {
+  type        = string
+  description = "Cuenta del destino. Acota quien puede publicar en el topico de avisos."
+}
+
+variable "region" {
+  type        = string
+  description = "Region del destino, para lo mismo."
+}
+
+variable "cerrada" {
+  type        = bool
+  description = "Si es true, la direccion de AWS no atiende peticiones. Sin valor por omision: se declara siempre."
 }
 
 variable "nombre_de_la_funcion" {

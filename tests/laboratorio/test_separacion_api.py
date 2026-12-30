@@ -38,6 +38,17 @@ class SeparacionDeRootsTests(unittest.TestCase):
         self.assertNotIn("count", main)
         self.assertNotIn("for_each", main)
 
+    def test_hay_que_declarar_si_la_api_esta_cerrada(self):
+        """Con un valor por omision, un apply sin el archivo de variables podria reabrirla."""
+        variables = (RAIZ / "terraform-api/variables.tf").read_text(encoding="utf-8")
+        bloque = variables.split('variable "api_cerrada" {')[1].split("\n}\n")[0]
+        self.assertRegex(bloque, r"nullable\s+= false")
+        self.assertNotIn("default", bloque)
+        modulo = (RAIZ / "terraform/modulos/api_http/variables.tf").read_text(encoding="utf-8")
+        self.assertNotIn("default", modulo.split('variable "cerrada" {')[1].split("\n}\n")[0])
+        self.assertRegex((RAIZ / "terraform-api/entornos/produccion/produccion.tfvars.example").read_text(encoding="utf-8"),
+                         r"(?m)^api_cerrada = true$")
+
     def test_el_stage_espera_a_que_existan_sus_rutas(self):
         """AWS rechaza el limite de una ruta que aun no existe; ni Floci ni `terraform test` lo muestran."""
         main = (RAIZ / "terraform/modulos/api_http/main.tf").read_text(encoding="utf-8")
@@ -50,7 +61,8 @@ class SeparacionDeRootsTests(unittest.TestCase):
         self.assertEqual([r.nombre for r in lab.secuencia_de_roots("destruir")], nombres[::-1])
 
     def test_api_en_state_antiguo_de_aplicacion_se_rechaza(self):
-        for tipo in ("aws_apigatewayv2_api", "aws_apigatewayv2_route", "aws_lambda_permission"):
+        for tipo in ("aws_apigatewayv2_api", "aws_apigatewayv2_route", "aws_lambda_permission",
+                     "aws_sns_topic", "aws_sns_topic_policy"):
             with self.subTest(tipo=tipo), self.assertRaises(lab.ErrorDelLaboratorio):
                 lab.exigir_ownership_disjunto({"aplicacion": [f"module.api_http.{tipo}.backend"]}, exigir_duennos=False)
 
@@ -70,9 +82,9 @@ class SeparacionDeRootsTests(unittest.TestCase):
     def test_una_api_sin_registro_o_sin_alarmas_esta_incompleta(self):
         completa = [f"module.api_http.{tipo}.x" for tipo in lab.TIPOS_QUE_DEFINEN_A_CADA_ROOT["api"]]
         lab.exigir_ownership_disjunto({"api": completa})
-        for tipo in ("aws_cloudwatch_log_group", "aws_cloudwatch_metric_alarm"):
+        for tipo in ("aws_cloudwatch_log_group", "aws_cloudwatch_metric_alarm", "aws_sns_topic", "aws_sns_topic_policy"):
             with self.subTest(tipo=tipo), self.assertRaises(lab.ErrorDelLaboratorio):
-                lab.exigir_ownership_disjunto({"api": [d for d in completa if tipo not in d]})
+                lab.exigir_ownership_disjunto({"api": [d for d in completa if d.split(".")[2] != tipo]})
 
     def test_root_api_no_puede_administrar_lambda_ni_parametros(self):
         for tipo in ("aws_lambda_function", "aws_ssm_parameter", "aws_iam_role"):
@@ -113,11 +125,11 @@ class ContratoDeAplicacionTests(unittest.TestCase):
         self.assertTrue(hasattr(lab, "escribir_variables_de_api"), "falta transporte separado de API")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            destino = SimpleNamespace(region="us-east-1", cuenta_esperada="000000000000", endpoints={s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts", "ssm", "s3")})
+            destino = SimpleNamespace(region="us-east-1", cuenta_esperada="000000000000", endpoints={s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sns", "sts", "ssm", "s3")})
             with patch.object(lab, "DIRECTORIO_GENERADO_DE_API", root), patch.object(lab, "VARIABLES_GENERADAS_DE_API", root / "destino.tfvars.json"):
                 lab.escribir_variables_de_api(destino, CONTRATO)
                 recibido = json.loads((root / "destino.tfvars.json").read_text(encoding="utf-8"))
-            self.assertEqual(recibido, {**CONTRATO, "endpoints_aws": {s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts")}})
+            self.assertEqual(recibido, {**CONTRATO, "endpoints_aws": {s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sns", "sts")}})
 
 
 #: Lo que espera la via HTTP. Tambien puede ser la primera llamada a la funcion.

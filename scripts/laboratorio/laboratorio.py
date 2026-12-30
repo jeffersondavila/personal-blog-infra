@@ -133,7 +133,7 @@ ENDPOINTS_DEL_ROOT_DE_APLICACION = (
 DIRECTORIO_DE_API = RAIZ / "terraform-api"
 DIRECTORIO_GENERADO_DE_API = DIRECTORIO_DE_API / "generado"
 VARIABLES_GENERADAS_DE_API = DIRECTORIO_GENERADO_DE_API / "destino.tfvars.json"
-ENDPOINTS_DEL_ROOT_DE_API = ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts")
+ENDPOINTS_DEL_ROOT_DE_API = ("apigatewayv2", "cloudwatch", "lambda", "logs", "sns", "sts")
 
 #: Rutas de DH-033-1 (Task033). `GET /health` se comprueba aparte: es el camino critico.
 RUTAS_PUBLICADAS_DE_API = (
@@ -482,11 +482,19 @@ DRIFT_DEL_DESTINO_LOCAL_DE_API: tuple[mod_inventario.DriftDelDestino, ...] = tup
         *(
             (
                 f'aws_cloudwatch_metric_alarm.this["{alarma}"]',
-                ("alarm_actions", "insufficient_data_actions", "ok_actions"), ("tags",),
+                ("insufficient_data_actions",), ("tags",),
             )
             for alarma in ("5xx", "peticiones")
         ),
     )
+) + (
+    mod_inventario.DriftDelDestino(
+        direccion="module.api_http.aws_sns_topic.avisos",
+        tipo="aws_sns_topic",
+        acciones=("update",),
+        transiciones=(("policy", "refleja_politica_del_topico"), ("tags", "nulo_a_mapa_vacio")),
+        motivo="el topico nace con la politica por omision y despues muestra la que administra aws_sns_topic_policy",
+    ),
 )
 
 
@@ -1904,6 +1912,7 @@ TIPOS_EXCLUSIVOS_DE_CADA_ROOT: dict[str, tuple[str, ...]] = {
     "api": (
         "aws_apigatewayv2_api", "aws_apigatewayv2_integration",
         "aws_apigatewayv2_route", "aws_apigatewayv2_stage", "aws_lambda_permission",
+        "aws_sns_topic", "aws_sns_topic_policy",
     ),
     "medios": ("aws_s3_bucket",),
     "datos": (
@@ -2276,6 +2285,10 @@ def inventario_del_destino(destino: mod_destino.Destino) -> dict[str, list[str]]
             destino, prefijo=f"/aws/rds/instance/{PREFIJO_DEL_LABORATORIO}", **comun
         ),
         "ssm_datos": [p for p in parametros if p.startswith(prefijo_ssm_de_datos)],
+        # Topicos: hoy solo el de los avisos de la API
+        "sns": mod_verificacion.topicos_presentes(
+            destino, prefijo=f"{PREFIJO_DEL_LABORATORIO}-", **comun
+        ),
         # Root de datos: alarmas de D-11 (H-031-8) y rol de D-20 (H-031-9)
         "cloudwatch_alarmas": mod_verificacion.alarmas_presentes(
             destino, prefijo=f"{PREFIJO_DEL_LABORATORIO}-", **comun
@@ -2619,12 +2632,15 @@ def comprobar_rutas_de_la_api(
     return informe
 
 
-def segundo_plan_de_api(binario: Path, destino: mod_destino.Destino) -> tuple[int, dict[str, Any]]:
+def segundo_plan_de_api(
+    binario: Path, destino: mod_destino.Destino, *, api_cerrada: bool = False
+) -> tuple[int, dict[str, Any]]:
     """Plan del root de la API sobre lo ya creado: su codigo y su contenido."""
     root = ROOT_DE_API
     resultado = terraform(
         binario, destino,
-        ["plan", "-input=false", "-detailed-exitcode", f"-out={root.plan_guardado}"] + variables_comunes(root),
+        ["plan", "-input=false", "-detailed-exitcode", f"-out={root.plan_guardado}"] + variables_comunes(root)
+        + (["-var=api_cerrada=true"] if api_cerrada else []),
         raiz=root.directorio, codigos_aceptados=(0, 1, 2),
     )
     if resultado.returncode not in (0, 2):
@@ -2673,6 +2689,11 @@ def ensayar_cierre_y_reapertura(
         plan, diferencias_toleradas=DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API, drift_tolerado=DRIFT_DEL_DESTINO_LOCAL_DE_API,
     )
     print("el plan con la API cerrada solo propone reabrirla, salvo las diferencias declaradas")
+    _, plan = segundo_plan_de_api(binario, destino, api_cerrada=True)
+    mod_inventario.exigir_api_cerrada_declarada(
+        plan, diferencias_toleradas=DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API, drift_tolerado=DRIFT_DEL_DESTINO_LOCAL_DE_API,
+    )
+    print("declarada cerrada, el plan ya no propone reabrirla")
 
     mod_verificacion.fijar_cierre_de_la_api(destino, id_api=id_api, cerrada=False, **comun)
     reabierta, del_backend = pedir_health()

@@ -141,6 +141,9 @@ corregidas, que no tienen fecha. Se amplía (DH-034-11) con los mismos
 hallazgos y el vencimiento del 2027-01-31. Pillow no se incluye: se espera a su versión corregida. Terminada
 Task033, la fase `api` vuelve a exigir cero hallazgos.
 
+La excepción sirve para una sola actualización de la Lambda: el gate exige que el ZIP sustituido sea el de Task033.
+La fase `api` admite ahora el grafo completo, con el tópico y su política, y la API cerrada.
+
 | Partida nueva | USD al mes |
 | --- | ---: |
 | Cloudflare Pages, plan gratuito | 0.00 |
@@ -159,7 +162,7 @@ El dominio es de Task035.
 
 | Situación | Acción |
 | --- | --- |
-| Publicación defectuosa | Volver a una publicación anterior desde Cloudflare |
+| Publicación defectuosa | Volver a una publicación anterior con la orden `volver` del [runbook](../runbooks/task034-cloudflare-pages.md#a6-volver-a-una-publicación-anterior) |
 | La primera publicación falla | Borrar el proyecto; se pierde el nombre |
 | Token expuesto | Revocarlo en Cloudflare |
 | Abuso o gasto | Cerrar la API, como en el [runbook](../runbooks/task033-api-gateway.md#7-cerrar-la-api-comprobarlo-y-reabrirla) |
@@ -199,7 +202,8 @@ correo verificado y doble factor. No hace falta añadir dominio ni tarjeta.
 
 1. Crear el token y guardarlo con el comando que se le dará, sin pegarlo en el chat.
 2. Renovar la sesión de AWS el día de los cambios.
-3. Suscribir su correo, pulsar «Confirm subscription» en el mensaje de AWS y confirmar que llegan las pruebas.
+3. Suscribir su correo, confirmarlo con el [comando del runbook](../runbooks/task034-cloudflare-pages.md#b4-suscribir-el-correo-y-probarlo), sin pulsar
+   el enlace del mensaje, y confirmar que llegan las pruebas.
 
 ## 15. Fuentes
 

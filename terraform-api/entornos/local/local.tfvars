@@ -10,6 +10,9 @@ etiquetas = {
   Tarea    = "Task-025"
 }
 
+# El laboratorio la necesita abierta; el ensayo del cierre la declara cerrada.
+api_cerrada = false
+
 # Los mismos valores que produccion (DH-033-2). El emulador los guarda y no los aplica.
 limites = {
   general    = { rafaga = 20, por_segundo = 10 }

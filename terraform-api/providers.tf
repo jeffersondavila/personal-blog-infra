@@ -12,6 +12,7 @@ provider "aws" {
     cloudwatch   = var.endpoints_aws.cloudwatch
     lambda       = var.endpoints_aws.lambda
     logs         = var.endpoints_aws.logs
+    sns          = var.endpoints_aws.sns
     sts          = var.endpoints_aws.sts
   }
 

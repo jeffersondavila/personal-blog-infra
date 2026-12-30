@@ -1,8 +1,9 @@
-"""Excepción aprobada para desplegar Task/033 con hallazgos conocidos y sin corregir.
+"""Excepción aprobada para los dos cambios de Task/034 con hallazgos conocidos y sin corregir.
 
-El 2026-12-29 el propietario aceptó el riesgo de los hallazgos de Pillow, de Terraform y del
-provider de AWS que S-09 ya aceptaba en CI, solo para las dos fases de esa tarea. Aceptar no es
-corregir: siguen presentes y el gate los imprime en cada ejecución.
+El 2026-12-30 el propietario aceptó (DH-034-11) el riesgo de los hallazgos de Terraform y del provider
+de AWS que S-09 ya acepta en CI, solo para el aviso por correo y para una actualización de la Lambda.
+Aceptar no es corregir: siguen presentes y el gate los imprime en cada ejecución. Pillow no está
+incluido: se despliega con su versión corregida. La excepción de Task/033 ya se usó.
 
 Un hallazgo pasa solo si se cumple todo:
 
@@ -10,6 +11,10 @@ Un hallazgo pasa solo si se cumple todo:
 2. coincide campo por campo con la lista del artefacto, y el artefacto es el del SHA-256 anotado;
 3. no ha pasado su último día (UTC);
 4. S-09 lo sigue aceptando hoy para ese mismo artefacto, con sus propias reglas y fechas.
+
+En `actualizacion-lambda` hay una quinta, que comprueba el gate al leer el plan: el ZIP que se sustituye
+es el de Task/033. Desplegado otro, la excepción ya se usó. La de `aviso-api` se agota sola: el tópico
+solo se crea una vez.
 
 La lista está escrita aquí a propósito. Ampliar S-09 no amplía lo que se puede desplegar, y
 retirar allí una aceptación también la retira aquí.
@@ -21,14 +26,14 @@ from dataclasses import dataclass
 from datetime import date
 import json
 from pathlib import Path
-import subprocess
-import sys
 
 from scripts.security import vulnerability_gate as s09
 
 from .plan import GateError, require
 
-FASES = frozenset({"actualizacion-lambda", "api"})
+FASES = frozenset({"actualizacion-lambda", "aviso-api"})
+#: El ZIP desplegado hoy, que la única actualización admitida sustituye.
+ZIP_DE_TASK033 = "b3f16353c535c147425ded1d5395bc0ece40eadf4a5fe32fb3f5c1636d606b63"
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,6 @@ class Excepcion:
 
 
 EXCEPCIONES = {
-    # CVE, paquete, versión instalada y versión corregida. pip-audit no publica la gravedad.
-    "lock": Excepcion(
-        "requirements.lock", "0ade5176f705c424633c514cc868cd383fef18e8f260fce1b18ac8a32b6d78f3", date(2027, 1, 9),
-        frozenset({("CVE-2026-137940", "pillow", "13.0.0", "")}),
-    ),
     # La identidad de S-09: CVE, paquete, gravedad, versión instalada, versión corregida, binario y ruta.
     "terraform": Excepcion(
         "terraform", "4638628058e71a55212b1c563712eac03b902128f40740f3dc8174df12135061", date(2027, 1, 31),
@@ -107,20 +107,4 @@ def admitir_en_binario(fase: str, infra: Path, artefacto: str, sha256: str | Non
     except s09.GateError:
         raise GateError("EXCEPCION_SIN_S09") from None
     require(hallazgos <= {s09.identidad(hallazgo) for hallazgo in aceptados}, "EXCEPCION_SIN_S09")
-    _imprimir(excepcion, hallazgos)
-
-
-def admitir_en_dependencias(fase: str, backend: Path, informe: Path, sha256: str, dependencias: list[dict]) -> None:
-    """Hallazgos de pip-audit, de cualquier gravedad. La regla 4 la aplica el control S-09 del backend."""
-    hallazgos = {
-        ("+".join(sorted(i for i in {uno["id"], *uno["aliases"]} if i.startswith("CVE-"))) or uno["id"],
-         dependencia["name"].lower(), dependencia["version"], ", ".join(uno["fix_versions"]))
-        for dependencia in dependencias for uno in dependencia["vulns"]
-    }
-    excepcion = _comprobar(fase, "lock", sha256, hallazgos, "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
-    control = subprocess.run(
-        [sys.executable, "-E", "-s", "-B", "-m", "scripts.auditar_dependencias", "lock", excepcion.clave_s09, str(informe), "1"],
-        capture_output=True, timeout=90, cwd=backend,
-    )
-    require(control.returncode == 0, "EXCEPCION_SIN_S09")
     _imprimir(excepcion, hallazgos)

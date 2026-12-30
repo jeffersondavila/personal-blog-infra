@@ -65,8 +65,10 @@ DERIVA_OBSERVADA = {
     "aws_apigatewayv2_stage.principal": {"stage_variables": {}, "tags": {}},
     "aws_cloudwatch_log_group.acceso": {"tags": {}},
     **{f'aws_cloudwatch_metric_alarm.this["{alarma}"]': {
-        "alarm_actions": [], "insufficient_data_actions": [], "ok_actions": [], "tags": {}} for alarma in ("5xx", "peticiones")},
+        "insufficient_data_actions": [], "tags": {}} for alarma in ("5xx", "peticiones")},
 }
+TOPICO, POLITICA = "aws_sns_topic.avisos", "aws_sns_topic_policy.avisos"
+APROBADA = '{"Version": "2012-10-17", "Statement": [{"Sid": "PublicarDesdeLasAlarmasDeLaApi"}]}'
 DECLARADO = {"diferencias_toleradas": lab.DIFERENCIAS_DEL_DESTINO_LOCAL_DE_API,
              "drift_tolerado": lab.DRIFT_DEL_DESTINO_LOCAL_DE_API}
 
@@ -88,11 +90,26 @@ def plan_abierto(*, cerrada=False):
         else:
             cambios.append(recurso(nombre, ["no-op"], {**guardado, **leido}, {**guardado, **leido}))
         deriva.append(recurso(nombre, ["update"], guardado, {**guardado, **leido}))
-    return {"resource_changes": cambios, "resource_drift": deriva, "output_changes": {"id_del_api": {"actions": ["no-op"]}}}
+    # El topico nace con la politica por omision; al leer muestra la que se administra aparte.
+    topico = {"id": "arn:topico", "arn": "arn:topico", "tags": None, "policy": '{"Statement": []}'}
+    leido = {**topico, "tags": {}, "policy": APROBADA}
+    deriva.append(recurso(TOPICO, ["update"], topico, leido))
+    cambios.append(recurso(TOPICO, ["no-op"], leido, leido))
+    politica = {"address": "module.api_http." + POLITICA, "mode": "managed", "type": "aws_sns_topic_policy",
+                "values": {"arn": "arn:topico", "policy": APROBADA}}
+    return {"resource_changes": cambios, "resource_drift": deriva, "output_changes": {"id_del_api": {"actions": ["no-op"]}},
+            "prior_state": {"values": {"root_module": {"child_modules": [{"resources": [politica]}]}}}}
 
 
 def plan_cerrado():
     return plan_abierto(cerrada=True)
+
+
+def plan_declarado():
+    """Cerrada por comando y declarada cerrada: se ve el cierre al leer, y no se propone reabrirla."""
+    plan = plan_cerrado()
+    cambio_de(plan, "resource_changes")["after"]["disable_execute_api_endpoint"] = True
+    return plan
 
 
 def cambio_de(plan, seccion, nombre="aws_apigatewayv2_api.backend"):
@@ -106,7 +123,23 @@ class SegundoPlanTests(unittest.TestCase):
         self.assertEqual(inventario.exigir_sin_cambios(2, plan=plan_abierto(), **DECLARADO),
                          {"aws_apigatewayv2_api.ip_address_type": 1})
         informe = inventario.revisar_drift(plan_abierto(), drift_tolerado=lab.DRIFT_DEL_DESTINO_LOCAL_DE_API)
-        self.assertEqual(informe, {"module.api_http." + n: sorted(leido) for n, leido in DERIVA_OBSERVADA.items()})
+        self.assertEqual(informe, {"module.api_http." + n: sorted(leido)
+                                   for n, leido in {**DERIVA_OBSERVADA, TOPICO: ("policy", "tags")}.items()})
+
+    def test_la_politica_del_topico_solo_puede_ser_la_que_administra_el_modulo(self):
+        def otra(p): cambio_de(p, "resource_drift", TOPICO)["after"]["policy"] = '{"Statement": [{"Principal": "*"}]}'
+        def ilegible(p): cambio_de(p, "resource_drift", TOPICO)["after"]["policy"] = "no-json"
+        def sin_recurso(p): p["prior_state"] = {}
+        def de_otro_topico(p):
+            p["prior_state"]["values"]["root_module"]["child_modules"][0]["resources"][0]["values"]["arn"] = "arn:otro"
+        for alterar in (otra, ilegible, sin_recurso, de_otro_topico):
+            plan = plan_abierto()
+            alterar(plan)
+            with self.subTest(caso=alterar.__name__), self.assertRaises(inventario.ErrorDeInventario):
+                inventario.exigir_sin_cambios(2, plan=plan, **DECLARADO)
+        with self.assertRaises(ValueError):
+            inventario.DriftDelDestino(direccion="x", tipo="aws_sns_topic", acciones=("update",),
+                                       transiciones=(("name", "refleja_politica_del_topico"),), motivo="m")
 
     def test_cada_declaracion_es_necesaria(self):
         for omitida in DECLARADO:
@@ -159,6 +192,24 @@ class PlanConLaApiCerradaTests(unittest.TestCase):
             with self.subTest(caso=alterar.__name__), self.assertRaises(inventario.ErrorDeInventario):
                 inventario.exigir_solo_api_cerrada(plan, **DECLARADO)
 
+    def test_declarada_cerrada_no_se_reabre(self):
+        inventario.exigir_api_cerrada_declarada(plan_declarado(), **DECLARADO)
+        for ajeno in (plan_cerrado(), plan_abierto()):
+            with self.assertRaises(inventario.ErrorDeInventario):
+                inventario.exigir_api_cerrada_declarada(ajeno, **DECLARADO)
+
+    def test_declarada_cerrada_no_admite_otra_diferencia(self):
+        def otro_atributo(p): cambio_de(p, "resource_changes")["after"]["name"] = "otro"
+        def otro_recurso(p): cambio_de(p, "resource_changes", "aws_apigatewayv2_stage.principal").update(
+            actions=["update"], after={"auto_deploy": False})
+        def sin_deriva(p): p["resource_drift"] = []
+        def salida(p): p["output_changes"]["id_del_api"]["actions"] = ["update"]
+        for alterar in (otro_atributo, otro_recurso, sin_deriva, salida):
+            plan = plan_declarado()
+            alterar(plan)
+            with self.subTest(caso=alterar.__name__), self.assertRaises(inventario.ErrorDeInventario):
+                inventario.exigir_api_cerrada_declarada(plan, **DECLARADO)
+
     def test_una_api_abierta_no_pasa_por_cerrada(self):
         with self.assertRaises(inventario.ErrorDeInventario):
             inventario.exigir_solo_api_cerrada(plan_abierto(), **DECLARADO)
@@ -167,7 +218,7 @@ class PlanConLaApiCerradaTests(unittest.TestCase):
 class CierreYReaperturaTests(unittest.TestCase):
     """La reversion de emergencia del runbook, en orden: cerrar, comprobar, ver el plan y reabrir."""
 
-    def ensayar(self, *, cerrada=GATEWAY, reabierta=backend(), plan=None, plan_final=None, destino=LOCAL):
+    def ensayar(self, *, cerrada=GATEWAY, reabierta=backend(), plan=None, declarado=None, plan_final=None, destino=LOCAL):
         self.pasos = []
         self.cerrada = False
 
@@ -180,8 +231,10 @@ class CierreYReaperturaTests(unittest.TestCase):
             self.pasos.append("pedir /health")
             return cerrada if self.cerrada else reabierta
 
-        def planificar(*_):
-            self.pasos.append("plan")
+        def planificar(*_, api_cerrada=False):
+            self.pasos.append("plan declarada cerrada" if api_cerrada else "plan")
+            if api_cerrada:
+                return 2, declarado or plan_declarado()
             return 2, (plan or plan_cerrado()) if self.cerrada else (plan_final or plan_abierto())
 
         with patch.object(lab.mod_verificacion, "fijar_cierre_de_la_api", side_effect=fijar), \
@@ -191,7 +244,7 @@ class CierreYReaperturaTests(unittest.TestCase):
 
     def test_cierra_comprueba_y_reabre(self):
         informe = self.ensayar()
-        self.assertEqual(self.pasos, ["cerrar", "pedir /health", "plan", "reabrir", "pedir /health", "plan"])
+        self.assertEqual(self.pasos, ["cerrar", "pedir /health", "plan", "plan declarada cerrada", "reabrir", "pedir /health", "plan"])
         self.assertEqual((informe["cerrada"], informe["reabierta"]), (404, 200))
 
     def test_una_api_que_sigue_respondiendo_no_esta_cerrada(self):
@@ -204,6 +257,10 @@ class CierreYReaperturaTests(unittest.TestCase):
         cambio_de(plan, "resource_changes")["after"]["name"] = "otro"
         with self.assertRaises(inventario.ErrorDeInventario):
             self.ensayar(plan=plan)
+
+    def test_un_plan_que_la_reabre_aunque_se_declare_cerrada_detiene_el_ensayo(self):
+        with self.assertRaises(inventario.ErrorDeInventario):
+            self.ensayar(declarado=plan_cerrado())
 
     def test_una_reapertura_que_no_responde_o_no_converge_aborta(self):
         with self.assertRaises(lab.ErrorDelLaboratorio):
@@ -240,14 +297,31 @@ class OperacionesDeLaApiTests(unittest.TestCase):
                 with self.assertRaises(verificacion.ErrorDeVerificacion):
                     verificacion.fijar_cierre_de_la_api(LOCAL, id_api="api-lab", cerrada=True, **self.COMUN)
 
-    def test_el_registro_y_las_alarmas_tambien_son_restos_de_la_api(self):
-        vacio = {"apis_presentes": [], "grupos_de_logs": [], "alarmas_presentes": []}
+    def test_el_registro_las_alarmas_y_el_topico_tambien_son_restos_de_la_api(self):
+        vacio = {"apis_presentes": [], "grupos_de_logs": [], "alarmas_presentes": [], "topicos_presentes": []}
         for sonda, resto in (("apis_presentes", "blog-lab-api"), ("grupos_de_logs", "/aws/apigateway/blog-lab-api"),
-                             ("alarmas_presentes", "blog-lab-api-5xx")):
+                             ("alarmas_presentes", "blog-lab-api-5xx"), ("topicos_presentes", "blog-lab-api-avisos")):
             with self.subTest(sonda=sonda), patch.multiple(
                 verificacion, **{n: (lambda *a, _v=v, **k: _v) for n, v in {**vacio, sonda: [resto]}.items()}
             ):
                 self.assertEqual(verificacion.restos_de_la_api(LOCAL, prefijo="blog-lab", **self.COMUN), [resto])
+
+    def test_los_topicos_se_reconocen_por_su_nombre(self):
+        arn = "arn:aws:sns:us-east-1:000000000000:"
+        xml = "<ListTopicsResponse><ListTopicsResult><Topics>" + "".join(
+            f"<member><TopicArn>{arn}{n}</TopicArn></member>" for n in ("blog-lab-api-avisos", "otro-blog-lab-api")
+        ) + "</Topics></ListTopicsResult></ListTopicsResponse>"
+        for respuesta, esperado in (((200, xml.encode()), ["blog-lab-api-avisos"]),
+                                    ((200, b"<ListTopicsResult><Topics/></ListTopicsResult>"), [])):
+            with patch.object(verificacion, "cliente") as crear:
+                crear.return_value.llamar.return_value = respuesta
+                self.assertEqual(verificacion.topicos_presentes(LOCAL, prefijo="blog-lab", **self.COMUN), esperado)
+        siguiente = xml.replace("</Topics>", "</Topics><NextToken>mas</NextToken>").encode()
+        for respuesta in ((403, b""), (200, b"<html>"), (200, siguiente)):
+            with self.subTest(respuesta=respuesta), patch.object(verificacion, "cliente") as crear:
+                crear.return_value.llamar.return_value = respuesta
+                with self.assertRaises(verificacion.ErrorDeVerificacion):
+                    verificacion.topicos_presentes(LOCAL, prefijo="blog-lab", **self.COMUN)
 
     def test_no_poder_leer_los_grupos_no_demuestra_su_ausencia(self):
         with patch.object(verificacion, "cliente") as crear:

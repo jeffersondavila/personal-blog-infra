@@ -80,6 +80,9 @@ Un ZIP posterior, por ejemplo con Pillow corregido, repite los pasos [3](#3-prep
 
 El paso [5](#5-crear-la-api) no se repite: la API ya existe y sigue llamando a la misma función.
 
+**Para Task034, estas diferencias están ya resueltas en su [runbook, parte B](task034-cloudflare-pages.md#b-aws).** La
+excepción de §1.1 dejó de valer: el gate solo admite la de Task034, sin Pillow.
+
 Hasta ese despliegue no se borra ni se mueve el ZIP actual,
 `%LOCALAPPDATA%\PersonalBlog\application\task033\evidencias\personal-blog-backend-lambda.zip`. El state guarda
 esa ruta, y cualquier plan de `terraform` lee el archivo.
@@ -95,6 +98,9 @@ esa ruta, y cualquier plan de `terraform` lee el archivo.
 
 La Lambda va primero para que la API publique el ZIP revisado y no el anterior. La fase `api` lo exige:
 lee el state de la aplicación y comprueba que la función ya lo ejecuta.
+
+**Desde Task034**, crear la API desde cero son trece altas, con el tópico del aviso y su política, y nace cerrada. La
+fase `api` exige ese plan y cero hallazgos. Los números de este documento son los del 2026-12-29.
 
 ## 3. Preparar la ventana
 
@@ -654,8 +660,9 @@ curl.exe -s -o NUL -w "%{http_code}`n" "$Api/health"
 
 Resultado esperado: `false` y 200. Durante unos segundos puede alternar 200 y 404.
 
-**Mientras esté cerrada, no se aplica `terraform-api`.** Su plan propone reabrirla, porque la
-configuración la declara abierta. Esa es la única diferencia que debe mostrar.
+**`api_cerrada` debe decir lo mismo que el último comando.** Es una variable obligatoria desde Task034
+([`api.tfvars`](../../terraform-api/entornos/produccion/produccion.tfvars.example)). Con la API cerrada y
+`api_cerrada = true`, aplicar `terraform-api` no la reabre. Si no coinciden, el plan propone cambiarla.
 
 **Permiso IAM mínimo** para quien solo deba hacer esto. `PersonalBlogAdministrator` ya lo tiene, y
 Task033 no crea ninguna identidad nueva.

@@ -1,5 +1,5 @@
-# PLANTILLA NO OPERATIVA. Valores aprobados en Task033. Se despliega solo con las
-# condiciones de docs/runbooks/task033-api-gateway.md, seccion 1. Misma topologia que local.
+# PLANTILLA NO OPERATIVA. Valores aprobados en Task033 y Task034. Se despliega solo con las
+# condiciones de docs/runbooks/task034-cloudflare-pages.md. Misma topologia que local.
 region        = "us-east-2"
 cuenta        = "REPLACE_WITH_VERIFIED_ACCOUNT"
 laboratorio   = false
@@ -12,6 +12,9 @@ etiquetas = {
   Componente = "api"
   Tarea      = "Task/033"
 }
+# Cerrada hasta que el aviso por correo este comprobado. Para abrirla o cerrarla:
+# docs/runbooks/task034-cloudflare-pages.md.
+api_cerrada = true
 limites = {
   general    = { rafaga = 20, por_segundo = 10 }
   login      = { rafaga = 5, por_segundo = 1 }

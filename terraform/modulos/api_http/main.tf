@@ -19,10 +19,11 @@
 #   stage        - $default, con los limites de peticiones y el registro de acceso
 #   permission   - sin ella API Gateway no puede invocar la funcion
 #   log group    - el registro de acceso, con retencion declarada desde el inicio
-#   alarmas      - errores 5xx y ritmo de peticiones, sin avisos hasta Task/034
+#   alarmas      - errores 5xx y ritmo de peticiones
+#   topico       - recibe el aviso de esas dos alarmas y lo envia por correo
 #
-# El emulador guarda los limites y la configuracion del registro, pero no los
-# aplica. Que actuen de verdad solo lo demuestra AWS (aws-local-parity.md §7).
+# El emulador guarda los limites, la configuracion del registro y las alarmas,
+# pero no los aplica. Que actuen de verdad solo lo demuestra AWS (aws-local-parity.md §7).
 # ---------------------------------------------------------------------------
 
 locals {
@@ -58,6 +59,11 @@ locals {
     error                = "$context.error.responseType"
   }
 
+  # Los dos ARN se escriben con lo que recibe el modulo, sin leer el recurso: asi
+  # la politica del topico se ve entera en el plan que se revisa.
+  arn_de_avisos  = "arn:aws:sns:${var.region}:${var.cuenta}:${var.nombre}-avisos"
+  arn_de_alarmas = [for clave in keys(local.alarmas) : "arn:aws:cloudwatch:${var.region}:${var.cuenta}:alarm:${var.nombre}-${clave}"]
+
   alarmas = {
     "5xx" = {
       metrica = "5xx", periodo = 300, puntos = 1, umbral = 5
@@ -77,9 +83,9 @@ resource "aws_apigatewayv2_api" "backend" {
 
   ip_address_type = "ipv4"
 
-  # Explicito para que un cierre de emergencia hecho por comando aparezca como
-  # diferencia en el siguiente plan, en lugar de pasar inadvertido.
-  disable_execute_api_endpoint = false
+  # Se declara siempre. Un cierre de emergencia hecho por comando aparece como
+  # diferencia en el siguiente plan, y aplicar este root no la reabre sin querer.
+  disable_execute_api_endpoint = var.cerrada
 }
 
 resource "aws_apigatewayv2_integration" "backend" {
@@ -158,8 +164,34 @@ resource "aws_lambda_permission" "api" {
   source_arn    = "${aws_apigatewayv2_stage.principal.execution_arn}/*"
 }
 
-# `actions_enabled = false` deja explicito que no avisan a nadie. El aviso por
-# correo es un requisito de Task/034, con su propia revision.
+# Las alarmas avisan aqui (DH-034-9). La direccion de correo la suscribe el usuario
+# por comando: no pasa por Terraform, ni por Git ni por el state.
+#
+# Sin cifrado propio: CloudWatch no puede publicar con la clave que administra AWS,
+# y el mensaje solo lleva nombres, umbrales y el numero de cuenta.
+resource "aws_sns_topic" "avisos" {
+  name = "${var.nombre}-avisos"
+}
+
+# Sustituye a la politica que AWS pone por omision, que deja publicar a toda la cuenta.
+resource "aws_sns_topic_policy" "avisos" {
+  arn = aws_sns_topic.avisos.arn
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "PublicarDesdeLasAlarmasDeLaApi"
+      Effect    = "Allow"
+      Principal = { Service = "cloudwatch.amazonaws.com" }
+      Action    = "sns:Publish"
+      Resource  = local.arn_de_avisos
+      Condition = {
+        StringEquals = { "aws:SourceAccount" = var.cuenta }
+        ArnEquals    = { "aws:SourceArn" = local.arn_de_alarmas }
+      }
+    }]
+  })
+}
+
 resource "aws_cloudwatch_metric_alarm" "this" {
   for_each = local.alarmas
 
@@ -178,8 +210,9 @@ resource "aws_cloudwatch_metric_alarm" "this" {
   # Una API sin visitas no publica datos y no esta fallando.
   treat_missing_data = "notBreaching"
 
-  actions_enabled           = false
-  alarm_actions             = []
-  ok_actions                = []
+  # Al saltar y al volver a la normalidad. La falta de datos no avisa: es lo normal sin visitas.
+  actions_enabled           = true
+  alarm_actions             = [aws_sns_topic.avisos.arn]
+  ok_actions                = [aws_sns_topic.avisos.arn]
   insufficient_data_actions = []
 }

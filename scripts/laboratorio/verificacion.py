@@ -273,6 +273,25 @@ def extraer_nombres_de_alarmas(xml: str, *, prefijo: str) -> list[str]:
     return [n for n in re.findall(r"<AlarmName>([^<]+)</AlarmName>", xml) if n.startswith(prefijo)]
 
 
+def extraer_nombres_de_topicos(xml: str, *, prefijo: str) -> list[str]:
+    """`ListTopics` solo devuelve ARN. Una lista incompleta no demuestra ausencia."""
+    if "ListTopicsResult" not in xml or "<NextToken>" in xml:
+        raise ErrorDeVerificacion("ListTopics no devolvio la lista completa")
+    nombres = [arn.rsplit(":", 1)[-1] for arn in re.findall(r"<TopicArn>([^<]+)</TopicArn>", xml)]
+    return [n for n in nombres if n.startswith(prefijo)]
+
+
+def topicos_presentes(destino, *, prefijo: str, clave_aws: str, secreto: str) -> list[str]:
+    sns = cliente(destino, "sns", clave=clave_aws, secreto=secreto)
+    estado, datos = sns.llamar(
+        servicio="sns", metodo="POST", ruta="/", cuerpo=b"Action=ListTopics&Version=2010-03-31",
+        cabeceras={"content-type": "application/x-www-form-urlencoded"},
+    )
+    if estado != 200:
+        raise ErrorDeVerificacion(f"ListTopics devolvio {estado}")
+    return extraer_nombres_de_topicos(datos.decode("utf-8", "replace"), prefijo=prefijo)
+
+
 def alarmas_presentes(destino, *, prefijo: str, clave_aws: str, secreto: str) -> list[str]:
     cw = cliente(destino, "cloudwatch", clave=clave_aws, secreto=secreto)
     estado, datos = cw.llamar(
@@ -373,12 +392,13 @@ def apis_presentes(destino, *, prefijo: str, clave_aws: str, secreto: str) -> li
 
 
 def restos_de_la_api(destino, *, prefijo: str, clave_aws: str, secreto: str) -> list[str]:
-    """Todo lo que deja `terraform-api`: la API, su registro de acceso y sus alarmas."""
+    """Todo lo que deja `terraform-api`: la API, su registro de acceso, sus alarmas y su topico."""
     comun = {"clave_aws": clave_aws, "secreto": secreto}
     return [
         *apis_presentes(destino, prefijo=prefijo, **comun),
         *grupos_de_logs(destino, prefijo=f"{PREFIJO_DEL_REGISTRO_DE_API}{prefijo}", **comun),
         *alarmas_presentes(destino, prefijo=f"{prefijo}-api-", **comun),
+        *topicos_presentes(destino, prefijo=f"{prefijo}-api-", **comun),
     ]
 
 

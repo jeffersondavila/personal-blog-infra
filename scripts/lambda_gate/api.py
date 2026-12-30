@@ -1,7 +1,9 @@
-"""Guarda de la primera creación de `terraform-api` (Task/033, DH-033-9).
+"""Guarda de la creación de `terraform-api` desde cero (Task/033, DH-033-9).
 
-Fija los valores del diseño aprobado (`task033-api-gateway-design.md`). Un valor
-distinto bloquea: cambiarlo exige otra decisión, no otro expediente.
+Fija los valores de los diseños aprobados: `task033-api-gateway-design.md` y, para el
+aviso por correo, `task034-cloudflare-pages-design.md`. Un valor distinto bloquea:
+cambiarlo exige otra decisión, no otro expediente. La API nace cerrada. La fase
+`aviso-api` reutiliza estos valores para añadir el aviso a la API que ya existe.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ INTEGRACION = MODULO + "aws_apigatewayv2_integration.backend"
 STAGE = MODULO + "aws_apigatewayv2_stage.principal"
 PERMISO = MODULO + "aws_lambda_permission.api"
 REGISTRO = MODULO + "aws_cloudwatch_log_group.acceso"
+TOPICO = MODULO + "aws_sns_topic.avisos"
+POLITICA_DEL_TOPICO = MODULO + "aws_sns_topic_policy.avisos"
 
 RUTAS = {
     "api": "ANY /api/v1/{proxy+}",
@@ -77,7 +81,14 @@ COMPUTADOS = {
     },
     "aws_lambda_permission": {"id", "source_arn", "statement_id_prefix"},
     "aws_cloudwatch_log_group": {"arn", "deletion_protection_enabled", "id", "log_group_class", "name_prefix"},
-    "aws_cloudwatch_metric_alarm": {"arn", "dimensions", "evaluate_low_sample_count_percentiles", "id"},
+    "aws_cloudwatch_metric_alarm": {
+        "alarm_actions", "arn", "dimensions", "evaluate_low_sample_count_percentiles", "id", "ok_actions",
+    },
+    "aws_sns_topic": {
+        "arn", "beginning_archive_time", "fifo_throughput_scope", "id", "maximum_message_size", "name_prefix", "owner",
+        "policy", "signature_version", "tracing_config",
+    },
+    "aws_sns_topic_policy": {"arn", "id", "owner"},
 }
 REFERENCIAS = {
     "aws_apigatewayv2_integration.backend": {"api_id": "aws_apigatewayv2_api.backend.id"},
@@ -89,13 +100,17 @@ REFERENCIAS = {
         "access_log_settings.destination_arn": "aws_cloudwatch_log_group.acceso.arn",
     },
     "aws_lambda_permission.api": {"source_arn": "aws_apigatewayv2_stage.principal.execution_arn"},
-    "aws_cloudwatch_metric_alarm.this": {"dimensions": "aws_apigatewayv2_api.backend.id"},
+    "aws_cloudwatch_metric_alarm.this": {
+        "dimensions": "aws_apigatewayv2_api.backend.id",
+        "alarm_actions": "aws_sns_topic.avisos.arn", "ok_actions": "aws_sns_topic.avisos.arn",
+    },
+    "aws_sns_topic_policy.avisos": {"arn": "aws_sns_topic.avisos.arn"},
 }
 
 
 def valores_aprobados(contrato: dict, zip_sha256: str) -> dict[str, dict]:
     """Todo lo que el plan declara de cada recurso, salvo lo nulo, lo vacío y las etiquetas."""
-    _, region, prefijo, _ = identidad_del_contrato(contrato)
+    cuenta, region, prefijo, _ = identidad_del_contrato(contrato)
     funcion = salidas_de_aplicacion(contrato, zip_sha256)
     nombre = prefijo + "-api"
 
@@ -106,7 +121,7 @@ def valores_aprobados(contrato: dict, zip_sha256: str) -> dict[str, dict]:
     recursos = {
         API: {
             "name": nombre, "description": "Puerta de entrada HTTP del backend del blog.", "protocol_type": "HTTP",
-            "ip_address_type": "ipv4", "disable_execute_api_endpoint": False,
+            "ip_address_type": "ipv4", "disable_execute_api_endpoint": True,
             "api_key_selection_expression": "$request.header.x-api-key",
             "route_selection_expression": "$request.method $request.path",
         },
@@ -131,8 +146,18 @@ def valores_aprobados(contrato: dict, zip_sha256: str) -> dict[str, dict]:
             "alarm_name": f"{nombre}-{clave}", "namespace": "AWS/ApiGateway", "metric_name": metrica,
             "statistic": "Sum", "period": periodo, "evaluation_periods": puntos, "datapoints_to_alarm": puntos,
             "threshold": umbral, "comparison_operator": "GreaterThanOrEqualToThreshold",
-            "treat_missing_data": "notBreaching", "actions_enabled": False,
+            "treat_missing_data": "notBreaching", "actions_enabled": True,
         } for clave, (metrica, periodo, puntos, umbral) in ALARMAS.items()},
+        TOPICO: {"name": nombre + "-avisos", "fifo_topic": False, "content_based_deduplication": False},
+        POLITICA_DEL_TOPICO: {"policy": {"Version": "2012-10-17", "Statement": [{
+            "Sid": "PublicarDesdeLasAlarmasDeLaApi", "Effect": "Allow",
+            "Principal": {"Service": "cloudwatch.amazonaws.com"}, "Action": "sns:Publish",
+            "Resource": f"arn:aws:sns:{region}:{cuenta}:{nombre}-avisos",
+            "Condition": {
+                "StringEquals": {"aws:SourceAccount": cuenta},
+                "ArnEquals": {"aws:SourceArn": [f"arn:aws:cloudwatch:{region}:{cuenta}:alarm:{nombre}-{c}" for c in ALARMAS]},
+            },
+        }]}},
     }
     return {direccion: {"region": region, **valores} for direccion, valores in recursos.items()}
 
@@ -145,6 +170,23 @@ def limpio(valor):
     if isinstance(valor, list):
         return sorted((limpio(v) for v in valor), key=lambda v: json.dumps(v, sort_keys=True))
     return valor
+
+
+def declarado(valores: dict) -> dict:
+    """Lo que un recurso declara, comparable con `valores_aprobados`: los documentos JSON por contenido, no por texto."""
+    valores = limpio(valores)
+    for registro in valores.get("access_log_settings", []):
+        registro["format"] = json.loads(registro["format"])
+    if "policy" in valores:
+        valores["policy"] = limpio(json.loads(valores["policy"]))
+    valores.pop("alarm_description", None)
+    return valores
+
+
+def comprobar_etiquetas(valores: dict, plan: dict, direccion: str) -> None:
+    etiquetas = valores.pop("tags_all", {})
+    esperadas = limpio((plan["variables"].get("etiquetas") or {}).get("value") or {})
+    require(etiquetas == esperadas or not etiquetas, f"API_ETIQUETAS {direccion}")
 
 
 def desconocidos(marcas, prefijo: str = "") -> set[str]:
@@ -178,8 +220,25 @@ def comprobar_referencias(plan: dict) -> None:
             require(referencias == {esperada, esperada.rpartition(".")[0]}, f"API_REFERENCIA {direccion} {ruta}")
 
 
+def comprobar_entradas_de_api(plan: dict, contrato: dict, zip_sha256: str) -> None:
+    cuenta, region, prefijo, _ = identidad_del_contrato(contrato)
+    variables = {k: v.get("value") for k, v in plan["variables"].items()}
+    salidas_de_lambda = salidas_de_aplicacion(contrato, zip_sha256)
+    require(
+        variables["cuenta"] == cuenta and variables["region"] == region and variables["prefijo"] == prefijo
+        and variables["laboratorio"] is False and not any((variables.get("endpoints_aws") or {}).values())
+        and variables["limites"] == LIMITES and variables.get("api_cerrada") is True
+        and all(variables[k] == salidas_de_lambda[k]
+                for k in ("nombre_de_la_funcion", "arn_de_invocacion_de_la_funcion", "lambda_timeout_s")),
+        "API_INPUTS",
+    )
+    provider = plan["configuration"]["provider_config"]["aws"]
+    require(provider["full_name"] == PROVIDER and provider["name"] == "aws" and not provider.get("alias"), "PROVIDER_CONFIG")
+    comprobar_referencias(plan)
+
+
 def comprobar_alta_de_api(plan: dict, estado: dict, aplicacion: dict, contrato: dict, zip_sha256: str) -> None:
-    """Exactamente las once altas aprobadas, sobre una función que ya ejecuta el ZIP aprobado."""
+    """Exactamente las trece altas aprobadas, sobre una función que ya ejecuta el ZIP aprobado."""
     for documento in (plan, estado, aplicacion):
         sin_secretos(documento)
     require(
@@ -196,20 +255,7 @@ def comprobar_alta_de_api(plan: dict, estado: dict, aplicacion: dict, contrato: 
     funcion = inventario_de_aplicacion(aplicacion, contrato, zip_sha256)
     comprobar_aplicacion(contrato, funcion, zip_sha256, entorno_actualizado(contrato))
 
-    cuenta, region, prefijo, _ = identidad_del_contrato(contrato)
-    variables = {k: v.get("value") for k, v in plan["variables"].items()}
-    salidas_de_lambda = salidas_de_aplicacion(contrato, zip_sha256)
-    require(
-        variables["cuenta"] == cuenta and variables["region"] == region and variables["prefijo"] == prefijo
-        and variables["laboratorio"] is False and not any((variables.get("endpoints_aws") or {}).values())
-        and variables["limites"] == LIMITES
-        and all(variables[k] == salidas_de_lambda[k]
-                for k in ("nombre_de_la_funcion", "arn_de_invocacion_de_la_funcion", "lambda_timeout_s")),
-        "API_INPUTS",
-    )
-    provider = plan["configuration"]["provider_config"]["aws"]
-    require(provider["full_name"] == PROVIDER and provider["name"] == "aws" and not provider.get("alias"), "PROVIDER_CONFIG")
-    comprobar_referencias(plan)
+    comprobar_entradas_de_api(plan, contrato, zip_sha256)
 
     salidas = plan["output_changes"]
     require(
@@ -230,13 +276,8 @@ def comprobar_alta_de_api(plan: dict, estado: dict, aplicacion: dict, contrato: 
             and not any(recurso.get(k) for k in ("previous_address", "deposed"))
             and not cambio.get("importing"), "API_ACCION_O_DIRECCION",
         )
-        valores = limpio(cambio["after"])
-        etiquetas = valores.pop("tags_all", {})
-        require(etiquetas == limpio(variables.get("etiquetas") or {}) or not etiquetas, f"API_ETIQUETAS {direccion}")
-        # AWS prefiere que el formato sea un texto; se compara su contenido, no su orden.
-        for registro in valores.get("access_log_settings", []):
-            registro["format"] = json.loads(registro["format"])
-        valores.pop("alarm_description", None)
+        valores = declarado(cambio["after"])
+        comprobar_etiquetas(valores, plan, direccion)
         require(valores == limpio(aprobados[direccion]), f"API_VALORES {direccion}")
         require(desconocidos(cambio["after_unknown"]) <= COMPUTADOS[recurso["type"]], f"API_DESCONOCIDO {direccion}")
         altas[direccion] = cambio["after"]

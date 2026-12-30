@@ -5,11 +5,11 @@
 | **Identificador / rama** | `Task/034-Desplegar-Cloudflare-Pages` |
 | **Nombre** | Publicación del frontend y aviso por correo de la API |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | En progreso. Diseño aprobado el 2026-12-30. Autorizadas la implementación offline y la publicación en Cloudflare con condiciones; AWS sin autorizar |
-| **Repositorios involucrados** | personal-blog-infra. personal-blog-frontend desde la fase 2 |
+| **Estado** | En progreso. Implementación offline terminada. Falta publicar en Cloudflare, autorizado con condiciones; AWS sin autorizar |
+| **Repositorios involucrados** | personal-blog-infra y personal-blog-frontend |
 | **Dependencias** | Task/033 aprobada |
 | **Rama base** | `main` |
-| **SHA base** | Infra `856eb93b53acad4b62a0b59c66daccbe74c4bda6` |
+| **SHA base** | Infra `856eb93b53acad4b62a0b59c66daccbe74c4bda6`. Frontend `f166ab7` |
 | **Fecha de inicio / actualización** | 2026-12-30 (America/Guatemala) |
 
 ## 0. Preparación Git
@@ -18,8 +18,8 @@
 | --- | --- | --- |
 | 1 | `main == origin/main` | Sí, tras `fetch --prune` y `pull --ff-only` |
 | 2 | Árbol limpio antes de crear la rama | Sí |
-| 3 | Rama creada desde `main` | Sí, solo en infra. La del frontend se crea al implementar |
-| 4 | `HEAD == main` justo después de crearla | Sí, `856eb93` |
+| 3 | Rama creada desde `main` | Sí, en infra y, al empezar la fase 2, en frontend |
+| 4 | `HEAD == main` justo después de crearla | Sí, `856eb93` y `f166ab7` |
 
 ## 1. Objetivo
 
@@ -44,10 +44,10 @@ ningún plan ni apply en AWS.
 
 **Fase 2, implementación offline.** Autorizada el 2026-12-30.
 
-- [ ] **H-034-2 — Frontend:** cabeceras, redirecciones, 404 y comando de publicación.
-- [ ] **H-034-3 — Terraform y laboratorio:** aviso por correo y API declarada cerrada.
-- [ ] **H-034-4 — Gate:** fase `aviso-api` y excepción acotada a Task034.
-- [ ] **H-034-5 — Runbook** de publicación, aviso y reversión.
+- [x] **H-034-2 — Frontend:** cabeceras, redirecciones, 404 y comando de publicación.
+- [x] **H-034-3 — Terraform y laboratorio:** aviso por correo y API declarada cerrada.
+- [x] **H-034-4 — Gate:** fase `aviso-api` y excepción acotada a Task034.
+- [x] **H-034-5 — Runbook** de publicación, aviso y reversión.
 
 **Fase 3, despliegue.** Cloudflare, autorizado con condiciones. AWS, sin autorizar.
 
@@ -70,8 +70,8 @@ ningún plan ni apply en AWS.
 | Diseño y decisiones | infra | [docs/architecture/task034-cloudflare-pages-design.md](../architecture/task034-cloudflare-pages-design.md) |
 | Aviso por correo | infra | `terraform-api`, `terraform/modulos/api_http`, `scripts/laboratorio` |
 | Fase nueva del gate | infra | `scripts/lambda_gate`, `tests/lambda_gate` |
-| Runbook y reporte | infra | `docs/runbooks`, `docs/task-reports` |
-| Cabeceras, rutas y publicación | frontend | Por definir en la fase 2 |
+| Runbook y reporte | infra | [Runbook](../runbooks/task034-cloudflare-pages.md) y [reporte](../task-reports/TASK-034-report.md) |
+| Cabeceras, rutas y publicación | frontend | `pages.config.ts`, `security.config.ts`, `herramientas/publicar` |
 
 ## 6. Criterios de aceptación
 
@@ -120,7 +120,7 @@ git -C personal-blog-infra diff
 
 ## 10. Evidencia esperada
 
-Fase 1: esta ficha, el diseño y los resultados de §15.
+Fase 1: esta ficha, el diseño y los resultados de §15. Fase 2: [reporte](../task-reports/TASK-034-report.md).
 
 ## 11. Riesgos
 
@@ -140,7 +140,8 @@ DH-034-1 a DH-034-12, en el [diseño §13](../architecture/task034-cloudflare-pa
 
 ## 13. Documentación creada o actualizada
 
-Esta ficha y el diseño, nuevos. [STATUS](../project-management/STATUS.md),
+Esta ficha, el diseño, el runbook y el reporte, nuevos. Actualizados: el runbook de la API, el procedimiento para adoptar
+versiones, las aceptaciones de S-09 (solo una nota) y la paridad con AWS. [STATUS](../project-management/STATUS.md),
 [ROADMAP](../project-management/ROADMAP.md) y [STAGE-10](../stages/STAGE-10-cloud-deployment.md), por el inicio.
 
 ## 14. Archivos modificados
@@ -152,10 +153,17 @@ Esta ficha y el diseño, nuevos. [STATUS](../project-management/STATUS.md),
 | infra | `docs/project-management/STATUS.md` | Modificado |
 | infra | `docs/project-management/ROADMAP.md` | Modificado |
 | infra | `docs/stages/STAGE-10-cloud-deployment.md` | Modificado |
+| infra | `terraform/modulos/api_http`, `terraform-api` y sus pruebas | Modificado |
+| infra | `scripts/laboratorio`, `tests/laboratorio` | Modificado |
+| infra | `scripts/lambda_gate`, `tests/lambda_gate` | Modificado; `aviso.py` y sus pruebas, creados |
+| infra | `docs/runbooks/task034-cloudflare-pages.md`, `docs/task-reports/TASK-034-report.md` | Creado |
+| infra | `docs/runbooks`, `docs/architecture` (documentos de §13) | Modificado |
+| frontend | `pages.config.ts` y pruebas, `herramientas/publicar` | Creado |
+| frontend | `security.config.ts`, `vite.config.ts`, `Dockerfile`, `README.md`, configuración de TypeScript y ESLint | Modificado |
 
 ## 15. Resultado de pruebas
 
-2026-12-30, en local y sin cuentas.
+2026-12-30, en local y sin cuentas. Los de la fase 2 están en el [reporte §2 y §3](../task-reports/TASK-034-report.md#2-evidencia-test-first).
 
 | Prueba | Resultado |
 | --- | --- |

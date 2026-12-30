@@ -8,6 +8,7 @@ variables {
   nombre_de_la_funcion            = "blog-lab-backend"
   arn_de_invocacion_de_la_funcion = "arn:aws:apigateway:us-east-1:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-1:000000000000:function:blog-lab-backend/invocations"
   lambda_timeout_s                = 30
+  api_cerrada                     = false
   limites = {
     general    = { rafaga = 20, por_segundo = 10 }
     login      = { rafaga = 5, por_segundo = 1 }
@@ -49,6 +50,15 @@ run "los_limites_llegan_al_stage" {
       "GET /sitemap.xml"              = { rafaga = 3, por_segundo = 0.5 }
     })
     error_message = "El root transporta los limites sin cambiarlos ni mezclarlos."
+  }
+}
+
+run "el_root_transporta_si_la_api_esta_cerrada" {
+  command = plan
+  variables { api_cerrada = true }
+  assert {
+    condition     = module.api_http.cerrada
+    error_message = "Con la API declarada cerrada, aplicar este root no la reabre."
   }
 }
 

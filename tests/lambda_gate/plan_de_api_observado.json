@@ -5,8 +5,7 @@
   "provider_config": {
    "aws": {
     "full_name": "registry.terraform.io/hashicorp/aws",
-    "name": "aws",
-    "version_constraint": "6.72.0"
+    "name": "aws"
    }
   },
   "root_module": {
@@ -16,6 +15,16 @@
       "arn_de_invocacion_de_la_funcion": {
        "references": [
         "var.arn_de_invocacion_de_la_funcion"
+       ]
+      },
+      "cerrada": {
+       "references": [
+        "var.api_cerrada"
+       ]
+      },
+      "cuenta": {
+       "references": [
+        "var.cuenta"
        ]
       },
       "limites": {
@@ -33,6 +42,11 @@
         "var.nombre_de_la_funcion"
        ]
       },
+      "region": {
+       "references": [
+        "var.region"
+       ]
+      },
       "timeout_ms": {
        "references": [
         "var.lambda_timeout_s"
@@ -48,7 +62,9 @@
           "constant_value": "Puerta de entrada HTTP del backend del blog."
          },
          "disable_execute_api_endpoint": {
-          "constant_value": false
+          "references": [
+           "var.cerrada"
+          ]
          },
          "ip_address_type": {
           "constant_value": "ipv4"
@@ -203,10 +219,13 @@
         "address": "aws_cloudwatch_metric_alarm.this",
         "expressions": {
          "actions_enabled": {
-          "constant_value": false
+          "constant_value": true
          },
          "alarm_actions": {
-          "constant_value": []
+          "references": [
+           "aws_sns_topic.avisos.arn",
+           "aws_sns_topic.avisos"
+          ]
          },
          "alarm_description": {
           "references": [
@@ -254,7 +273,10 @@
           "constant_value": "AWS/ApiGateway"
          },
          "ok_actions": {
-          "constant_value": []
+          "references": [
+           "aws_sns_topic.avisos.arn",
+           "aws_sns_topic.avisos"
+          ]
          },
          "period": {
           "references": [
@@ -306,6 +328,40 @@
         "mode": "managed",
         "name": "api",
         "type": "aws_lambda_permission"
+       },
+       {
+        "address": "aws_sns_topic.avisos",
+        "expressions": {
+         "name": {
+          "references": [
+           "var.nombre"
+          ]
+         }
+        },
+        "mode": "managed",
+        "name": "avisos",
+        "type": "aws_sns_topic"
+       },
+       {
+        "address": "aws_sns_topic_policy.avisos",
+        "expressions": {
+         "arn": {
+          "references": [
+           "aws_sns_topic.avisos.arn",
+           "aws_sns_topic.avisos"
+          ]
+         },
+         "policy": {
+          "references": [
+           "local.arn_de_avisos",
+           "var.cuenta",
+           "local.arn_de_alarmas"
+          ]
+         }
+        },
+        "mode": "managed",
+        "name": "avisos",
+        "type": "aws_sns_topic_policy"
        }
       ]
      },
@@ -373,7 +429,7 @@
      "cors_configuration": [],
      "credentials_arn": null,
      "description": "Puerta de entrada HTTP del backend del blog.",
-     "disable_execute_api_endpoint": false,
+     "disable_execute_api_endpoint": true,
      "fail_on_warnings": null,
      "ip_address_type": "ipv4",
      "name": "prueba-api",
@@ -810,8 +866,7 @@
      "create"
     ],
     "after": {
-     "actions_enabled": false,
-     "alarm_actions": null,
+     "actions_enabled": true,
      "alarm_description": "Cinco o mas respuestas 5xx en cinco minutos: fallan la API o la funcion, tambien por falta de concurrencia.",
      "alarm_name": "prueba-api-5xx",
      "comparison_operator": "GreaterThanOrEqualToThreshold",
@@ -825,7 +880,6 @@
      "metric_name": "5xx",
      "metric_query": [],
      "namespace": "AWS/ApiGateway",
-     "ok_actions": null,
      "period": 300,
      "region": "us-east-2",
      "statistic": "Sum",
@@ -849,14 +903,17 @@
      "region": null
     },
     "after_sensitive": {
+     "alarm_actions": [],
      "dimensions": {},
      "evaluation_criteria": [],
      "evaluation_window": [],
      "metric_query": [],
+     "ok_actions": [],
      "tags_all": {},
      "warm_up_configuration": []
     },
     "after_unknown": {
+     "alarm_actions": true,
      "arn": true,
      "dimensions": true,
      "evaluate_low_sample_count_percentiles": true,
@@ -864,6 +921,7 @@
      "evaluation_window": [],
      "id": true,
      "metric_query": [],
+     "ok_actions": true,
      "tags_all": {},
      "warm_up_configuration": []
     },
@@ -884,8 +942,7 @@
      "create"
     ],
     "after": {
-     "actions_enabled": false,
-     "alarm_actions": null,
+     "actions_enabled": true,
      "alarm_description": "625 o mas peticiones por hora durante tres horas seguidas: ese ritmo agota el margen mensual del presupuesto.",
      "alarm_name": "prueba-api-peticiones",
      "comparison_operator": "GreaterThanOrEqualToThreshold",
@@ -899,7 +956,6 @@
      "metric_name": "Count",
      "metric_query": [],
      "namespace": "AWS/ApiGateway",
-     "ok_actions": null,
      "period": 3600,
      "region": "us-east-2",
      "statistic": "Sum",
@@ -923,14 +979,17 @@
      "region": null
     },
     "after_sensitive": {
+     "alarm_actions": [],
      "dimensions": {},
      "evaluation_criteria": [],
      "evaluation_window": [],
      "metric_query": [],
+     "ok_actions": [],
      "tags_all": {},
      "warm_up_configuration": []
     },
     "after_unknown": {
+     "alarm_actions": true,
      "arn": true,
      "dimensions": true,
      "evaluate_low_sample_count_percentiles": true,
@@ -938,6 +997,7 @@
      "evaluation_window": [],
      "id": true,
      "metric_query": [],
+     "ok_actions": true,
      "tags_all": {},
      "warm_up_configuration": []
     },
@@ -992,10 +1052,108 @@
    "name": "api",
    "provider_name": "registry.terraform.io/hashicorp/aws",
    "type": "aws_lambda_permission"
+  },
+  {
+   "address": "module.api_http.aws_sns_topic.avisos",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "application_failure_feedback_role_arn": null,
+     "application_success_feedback_role_arn": null,
+     "application_success_feedback_sample_rate": null,
+     "archive_policy": null,
+     "content_based_deduplication": false,
+     "delivery_policy": null,
+     "display_name": null,
+     "fifo_topic": false,
+     "firehose_failure_feedback_role_arn": null,
+     "firehose_success_feedback_role_arn": null,
+     "firehose_success_feedback_sample_rate": null,
+     "http_failure_feedback_role_arn": null,
+     "http_success_feedback_role_arn": null,
+     "http_success_feedback_sample_rate": null,
+     "kms_master_key_id": null,
+     "lambda_failure_feedback_role_arn": null,
+     "lambda_success_feedback_role_arn": null,
+     "lambda_success_feedback_sample_rate": null,
+     "name": "prueba-api-avisos",
+     "region": "us-east-2",
+     "sqs_failure_feedback_role_arn": null,
+     "sqs_success_feedback_role_arn": null,
+     "sqs_success_feedback_sample_rate": null,
+     "tags": null,
+     "tags_all": {
+      "Componente": "api",
+      "Entorno": "produccion",
+      "Gestion": "terraform",
+      "Proyecto": "personal-blog",
+      "Tarea": "Task/033"
+     }
+    },
+    "after_identity": {
+     "arn": null
+    },
+    "after_sensitive": {
+     "tags_all": {}
+    },
+    "after_unknown": {
+     "arn": true,
+     "beginning_archive_time": true,
+     "fifo_throughput_scope": true,
+     "id": true,
+     "maximum_message_size": true,
+     "name_prefix": true,
+     "owner": true,
+     "policy": true,
+     "signature_version": true,
+     "tags_all": {},
+     "tracing_config": true
+    },
+    "before": null,
+    "before_sensitive": false
+   },
+   "mode": "managed",
+   "module_address": "module.api_http",
+   "name": "avisos",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "type": "aws_sns_topic"
+  },
+  {
+   "address": "module.api_http.aws_sns_topic_policy.avisos",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "policy": "{\"Statement\":[{\"Action\":\"sns:Publish\",\"Condition\":{\"ArnEquals\":{\"aws:SourceArn\":[\"arn:aws:cloudwatch:us-east-2:111122223333:alarm:prueba-api-5xx\",\"arn:aws:cloudwatch:us-east-2:111122223333:alarm:prueba-api-peticiones\"]},\"StringEquals\":{\"aws:SourceAccount\":\"111122223333\"}},\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"cloudwatch.amazonaws.com\"},\"Resource\":\"arn:aws:sns:us-east-2:111122223333:prueba-api-avisos\",\"Sid\":\"PublicarDesdeLasAlarmasDeLaApi\"}],\"Version\":\"2012-10-17\"}",
+     "region": "us-east-2"
+    },
+    "after_identity": {
+     "arn": null
+    },
+    "after_sensitive": {},
+    "after_unknown": {
+     "arn": true,
+     "id": true,
+     "owner": true
+    },
+    "before": null,
+    "before_sensitive": false
+   },
+   "mode": "managed",
+   "module_address": "module.api_http",
+   "name": "avisos",
+   "provider_name": "registry.terraform.io/hashicorp/aws",
+   "type": "aws_sns_topic_policy"
   }
  ],
  "terraform_version": "1.17.1",
  "variables": {
+  "api_cerrada": {
+   "value": true
+  },
   "arn_de_invocacion_de_la_funcion": {
    "value": "arn:aws:apigateway:us-east-2:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-2:111122223333:function:prueba-backend/invocations"
   },

@@ -81,6 +81,9 @@ TIPOS_PREVISTOS: Final = frozenset(
         "aws_apigatewayv2_integration",
         "aws_apigatewayv2_route",
         "aws_apigatewayv2_stage",
+        # SNS — aviso de las alarmas de la API (Task/034)
+        "aws_sns_topic",
+        "aws_sns_topic_policy",
     }
 )
 
@@ -224,9 +227,12 @@ class ActualizacionDependienteDelDrift:
 #:   EXACTAMENTE las politicas en linea que el `prior_state` asigna a ese rol
 #:   (`aws_iam_role_policy`), por nombre y contenido; ni una de mas ni de menos.
 #:   Es la misma idea que `agrega_reglas_separadas`, para IAM (H-031-6).
+#: - `refleja_politica_del_topico`: la `policy` de un topico de SNS pasa a ser la
+#:   del `aws_sns_topic_policy` que el `prior_state` asigna a ese topico (Task/034).
 FORMAS_DE_TRANSICION: Final = frozenset(
     {"nulo_a_lista_vacia", "lista_a_vacia", "agrega_reglas_separadas", "nulo_a_mapa_vacio",
-     "refleja_politicas_en_linea", "instante_movil"}
+     "refleja_politicas_en_linea", "instante_movil",
+     "refleja_politica_del_topico"}
 )
 
 #: `instante_movil` (mantenimiento de CI de Task/031, Floci 2.3.0): el MISMO contrato temporal que la convergencia
@@ -289,6 +295,8 @@ class DriftDelDestino:
                 raise ValueError(f"{self.direccion}.{atributo}: no es una lista de reglas")
             if forma == "refleja_politicas_en_linea" and atributo != "inline_policy":
                 raise ValueError(f"{self.direccion}.{atributo}: no es el reflejo de politicas en linea")
+            if forma == "refleja_politica_del_topico" and atributo != "policy":
+                raise ValueError(f"{self.direccion}.{atributo}: no es la politica de un topico")
             if forma == "instante_movil" and atributo not in ATRIBUTOS_MOVILES:
                 raise ValueError(f"{self.direccion}.{atributo}: no es un atributo movil aprobado")
 
@@ -402,6 +410,14 @@ def _cumple_la_transicion(
         reflejo = Counter(_politica_canonica(p["name"], p["policy"]) for p in valor_despues)
         del_estado = _politicas_en_linea_del_estado(plan, rol)
         return bool(reflejo) and None not in reflejo and None not in del_estado and reflejo == del_estado
+    if forma == "refleja_politica_del_topico":
+        observada = _politica_canonica("", valor_despues)
+        administradas = [
+            _politica_canonica("", (r.get("values") or {}).get("policy")) for r in _recursos_del_estado_previo(plan)
+            if r.get("type") == "aws_sns_topic_policy" and r.get("mode", "managed") == "managed"
+            and (r.get("values") or {}).get("arn") == despues.get("arn")
+        ]
+        return observada is not None and administradas == [observada]
     if forma == "lista_a_vacia":
         return isinstance(valor_antes, list) and bool(valor_antes) and valor_despues == []
     if forma == "agrega_reglas_separadas":
@@ -608,26 +624,21 @@ DIRECCION_DE_LA_API: Final = "module.api_http.aws_apigatewayv2_api.backend"
 ATRIBUTO_DEL_CIERRE: Final = "disable_execute_api_endpoint"
 
 
-def exigir_solo_api_cerrada(
+def _exigir_solo_el_cierre(
     plan: Mapping[str, Any],
-    *,
-    diferencias_toleradas: Sequence[DiferenciaDelDestino] = (),
-    drift_tolerado: Sequence[DriftDelDestino] = (),
+    propuesto: bool,
+    diferencias_toleradas: Sequence[DiferenciaDelDestino],
+    drift_tolerado: Sequence[DriftDelDestino],
 ) -> None:
-    """Con la API cerrada por comando, el plan solo puede proponer reabrirla.
-
-    El cierre no pasa por Terraform: el plan siguiente lo ve al leer y propone
-    deshacerlo. Retirado ese atributo de las dos secciones, el plan debe superar
-    el mismo control que con la API abierta. Cualquier otra diferencia significa
-    que el cierre, u otra persona, cambio algo mas, y reabrir a ciegas no es seguro.
-    """
+    """Retira el cierre de las dos secciones y exige que lo demas supere el control ordinario."""
     abierta = copy.deepcopy(dict(plan))
-    for seccion, antes, despues in (("resource_drift", False, True), ("resource_changes", True, False)):
+    for seccion, antes, despues in (("resource_drift", False, True), ("resource_changes", True, propuesto)):
         entradas = [e for e in abierta.get(seccion) or [] if e.get("address") == DIRECCION_DE_LA_API]
         cambio = (entradas[0].get("change") or {}) if len(entradas) == 1 else {}
         previo, posterior = cambio.get("before") or {}, cambio.get("after") or {}
         observado = previo.get(ATRIBUTO_DEL_CIERRE), posterior.get(ATRIBUTO_DEL_CIERRE)
-        if cambio.get("actions") != ["update"] or observado != (antes, despues):
+        acciones = [["update"]] if antes != despues else [["update"], ["no-op"]]
+        if cambio.get("actions") not in acciones or observado != (antes, despues):
             raise ErrorDeInventario(
                 f"con la API cerrada, {seccion} debe mostrar {ATRIBUTO_DEL_CIERRE}: {antes} -> {despues}"
             )
@@ -644,6 +655,32 @@ def exigir_solo_api_cerrada(
         2 if quedan_cambios else 0, plan=abierta,
         diferencias_toleradas=diferencias_toleradas, drift_tolerado=drift_tolerado,
     )
+
+
+def exigir_api_cerrada_declarada(
+    plan: Mapping[str, Any],
+    *,
+    diferencias_toleradas: Sequence[DiferenciaDelDestino] = (),
+    drift_tolerado: Sequence[DriftDelDestino] = (),
+) -> None:
+    """Cerrada por comando y declarada cerrada (DH-034-9): el plan ve el cierre y no propone reabrirla."""
+    _exigir_solo_el_cierre(plan, True, diferencias_toleradas, drift_tolerado)
+
+
+def exigir_solo_api_cerrada(
+    plan: Mapping[str, Any],
+    *,
+    diferencias_toleradas: Sequence[DiferenciaDelDestino] = (),
+    drift_tolerado: Sequence[DriftDelDestino] = (),
+) -> None:
+    """Con la API cerrada por comando y declarada abierta, el plan solo puede proponer reabrirla.
+
+    El cierre no pasa por Terraform: el plan siguiente lo ve al leer y propone
+    deshacerlo. Retirado ese atributo de las dos secciones, el plan debe superar
+    el mismo control que con la API abierta. Cualquier otra diferencia significa
+    que el cierre, u otra persona, cambio algo mas, y reabrir a ciegas no es seguro.
+    """
+    _exigir_solo_el_cierre(plan, False, diferencias_toleradas, drift_tolerado)
 
 
 def revisar_reconciliacion_de_drift(

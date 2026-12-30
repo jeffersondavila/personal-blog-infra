@@ -15,6 +15,10 @@ aceptaciones, por sí solas, no lo cambian.
 > [excepción aparte](task033-api-gateway-design.md#151-decisiones-del-2026-12-29),
 > con su propia lista y las mismas fechas. Se desplegó ese día. S-09 y sus aceptaciones no
 > cambian.
+>
+> **2026-12-30.** Esa excepción ya se usó. La sustituye
+> [la de Task034](task034-cloudflare-pages-design.md#11-gate-y-costo): solo los 12 hallazgos de Terraform y
+> del provider, sin Pillow, para dos cambios y con las mismas fechas.
 
 ## Fechas y corrección esperada
 

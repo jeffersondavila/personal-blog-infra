@@ -1,8 +1,9 @@
 # Grafo aprobado en Task033, probado OFFLINE sobre el mismo modulo que usan el laboratorio y produccion.
 #
 # Lo que demuestran: las cuatro rutas y ninguna mas, los limites, que el gateway no configura CORS, los campos
-# exactos del registro de acceso, las dos alarmas sin acciones y el permiso acotado al stage. Lo que NO demuestran:
-# que AWS aplique los limites, escriba el registro, evalue las alarmas o acepte el permiso. Eso exige AWS real.
+# exactos del registro de acceso, las dos alarmas con su aviso y el permiso acotado al stage. Lo que NO demuestran:
+# que AWS aplique los limites, escriba el registro, evalue las alarmas, envie el correo o acepte el permiso. Eso
+# exige AWS real.
 
 mock_provider "aws" {
   override_during = plan
@@ -26,10 +27,17 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" {
     defaults = { arn = "arn:aws:logs:us-east-2:111122223333:log-group:/aws/apigateway/blog-prod-api" }
   }
+
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-east-2:111122223333:blog-prod-api-avisos" }
+  }
 }
 
 variables {
   nombre                          = "blog-prod-api"
+  cuenta                          = "111122223333"
+  region                          = "us-east-2"
+  cerrada                         = false
   nombre_de_la_funcion            = "blog-prod-backend"
   arn_de_invocacion_de_la_funcion = "arn:aws:apigateway:us-east-2:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-2:111122223333:function:blog-prod-backend/invocations"
   timeout_ms                      = 30000
@@ -69,7 +77,7 @@ run "api_e_integracion" {
       aws_apigatewayv2_api.backend.ip_address_type == "ipv4" &&
       aws_apigatewayv2_api.backend.disable_execute_api_endpoint == false
     )
-    error_message = "HTTP API, solo IPv4 y con la direccion de AWS declarada abierta: cerrarla es una operacion del runbook."
+    error_message = "HTTP API, solo IPv4 y con la direccion de AWS abierta cuando se declara abierta."
   }
 
   assert {
@@ -86,6 +94,22 @@ run "api_e_integracion" {
       aws_apigatewayv2_integration.backend.integration_uri == var.arn_de_invocacion_de_la_funcion
     )
     error_message = "Integracion proxy con el formato 2.0 y la funcion recibida por contrato."
+  }
+}
+
+run "declarada_cerrada_sigue_cerrada" {
+  command = plan
+  module { source = "../terraform/modulos/api_http" }
+  variables { cerrada = true }
+
+  assert {
+    condition     = aws_apigatewayv2_api.backend.disable_execute_api_endpoint == true
+    error_message = "Cerrada por comando y declarada cerrada: el plan no propone reabrirla (DH-034-9)."
+  }
+
+  assert {
+    condition     = length(aws_apigatewayv2_route.publicada) == 4 && length(aws_cloudwatch_metric_alarm.this) == 2
+    error_message = "Cerrarla no cambia nada mas."
   }
 }
 
@@ -154,7 +178,7 @@ run "registro_de_acceso_sin_datos_personales" {
   }
 }
 
-run "dos_alarmas_sin_acciones" {
+run "dos_alarmas_que_avisan" {
   command = plan
   module { source = "../terraform/modulos/api_http" }
 
@@ -171,9 +195,45 @@ run "dos_alarmas_sin_acciones" {
   assert {
     condition = alltrue([for alarma in values(aws_cloudwatch_metric_alarm.this) :
       alarma.dimensions == tomap({ ApiId = "apisimulada" }) && length(alarma.alarm_description) > 40
-      && alarma.actions_enabled == false && length(alarma.alarm_actions) == 0 && length(alarma.ok_actions) == 0
+      && alarma.actions_enabled && alarma.alarm_actions == toset([aws_sns_topic.avisos.arn])
+      && alarma.ok_actions == toset([aws_sns_topic.avisos.arn])
     && length(alarma.insufficient_data_actions) == 0])
-    error_message = "Vigilan solo esta API y no avisan: el correo es un requisito de Task034."
+    error_message = "Vigilan solo esta API y avisan al saltar y al volver a la normalidad, no por falta de datos."
+  }
+}
+
+run "topico_de_avisos_cerrado_a_las_dos_alarmas" {
+  command = plan
+  module { source = "../terraform/modulos/api_http" }
+
+  assert {
+    condition     = aws_sns_topic.avisos.name == "blog-prod-api-avisos" && aws_sns_topic.avisos.kms_master_key_id == null
+    error_message = "Topico propio de la API. Sin clave: CloudWatch no puede publicar con la que administra AWS."
+  }
+
+  # La politica se compara entera: una sentencia, un principal, una accion y las dos condiciones.
+  assert {
+    condition = (
+      aws_sns_topic_policy.avisos.arn == aws_sns_topic.avisos.arn &&
+      jsondecode(aws_sns_topic_policy.avisos.policy) == {
+        Version = "2012-10-17"
+        Statement = [{
+          Sid       = "PublicarDesdeLasAlarmasDeLaApi"
+          Effect    = "Allow"
+          Principal = { Service = "cloudwatch.amazonaws.com" }
+          Action    = "sns:Publish"
+          Resource  = "arn:aws:sns:us-east-2:111122223333:blog-prod-api-avisos"
+          Condition = {
+            StringEquals = { "aws:SourceAccount" = "111122223333" }
+            ArnEquals = { "aws:SourceArn" = [
+              "arn:aws:cloudwatch:us-east-2:111122223333:alarm:blog-prod-api-5xx",
+              "arn:aws:cloudwatch:us-east-2:111122223333:alarm:blog-prod-api-peticiones",
+            ] }
+          }
+        }]
+      }
+    )
+    error_message = "Solo publica CloudWatch, y solo desde estas dos alarmas de esta cuenta."
   }
 }
 

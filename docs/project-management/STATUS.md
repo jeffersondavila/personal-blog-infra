@@ -1,11 +1,13 @@
 # STATUS — Estado del proyecto Blog Personal
 
-**2026-12-30 (America/Guatemala) — Task034 En progreso, diseño aprobado.**
-El usuario aprobó las 12 decisiones. Autorizó implementarlas offline y publicar el sitio en Cloudflare Pages
-con condiciones. Los cambios en AWS siguen sin autorizar y la API sigue cerrada. Avance sin cambios:
+**2026-12-30 (America/Guatemala) — Task034 En progreso, implementación offline terminada.**
+El usuario aprobó las 12 decisiones. Están implementadas y ensayadas sin cuentas. Falta publicar el sitio en
+Cloudflare Pages, autorizado con condiciones. Los cambios en AWS siguen sin autorizar y la API sigue cerrada. Avance sin cambios:
 **33/41**, ETAPA 10 **4/7**; **1 En progreso y 7 Pendientes**.
 [Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) ·
-[Diseño](../architecture/task034-cloudflare-pages-design.md).
+[Diseño](../architecture/task034-cloudflare-pages-design.md) ·
+[Reporte](../task-reports/TASK-034-report.md) ·
+[Runbook](../runbooks/task034-cloudflare-pages.md).
 
 **2026-12-29 (America/Guatemala) — Task033 Aprobada.**
 El usuario aprobó la tarea con la API desplegada, validada y **cerrada**. Están cumplidos doce
@@ -982,7 +984,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea en ejecución** | `Task/034-Desplegar-Cloudflare-Pages` — **En progreso**. Diseño aprobado; implementación offline y publicación en Cloudflare autorizadas, AWS no. [Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) · [Diseño](../architecture/task034-cloudflare-pages-design.md) |
+| **Tarea en ejecución** | `Task/034-Desplegar-Cloudflare-Pages` — **En progreso**. Implementación offline terminada. Publicación en Cloudflare autorizada con condiciones; AWS, no. [Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) · [Diseño](../architecture/task034-cloudflare-pages-design.md) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 4/7 aprobadas (≈ 57 %)** tras `Task/033`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |

@@ -20,7 +20,8 @@ from scripts.security.vulnerability_gate import extraer_accionables
 
 from .actualizacion import VERSIONES_DE_ESTADO as VERSIONES_DE_APLICACION, comprobar_actualizacion
 from .api import comprobar_alta_de_api
-from .excepcion import admitir_en_binario, admitir_en_dependencias
+from .aviso import comprobar_aviso
+from .excepcion import ZIP_DE_TASK033, admitir_en_binario
 from .plan import GateError, comprobar_plan, require
 from .red import VERSIONES_DE_ESTADO, comprobar_estado_persistido, comprobar_plan_de_red
 
@@ -41,6 +42,7 @@ ROOTS = ("terraform", "terraform-datos", "terraform-api")
 ROOT_DE_FASE = {
     "red": "terraform-datos", "aplicacion": "terraform", "reparacion-iam": "terraform",
     "actualizacion-lambda": "terraform", "api": "terraform-api",
+    "aviso-api": "terraform-api",
 }
 SCANS = {"zip", "terraform", "provider"}
 PLATAFORMA = "linux_amd64"
@@ -101,7 +103,7 @@ def huellas_fuente(infra: Path, backend: Path) -> dict:
     }
 
 
-def verificar_zip(carpeta: Path, backend: Path, digest: str, fase: str) -> None:
+def verificar_zip(carpeta: Path, backend: Path, digest: str) -> None:
     manifest = leer(carpeta / "manifiesto.json")
     require(manifest["sha256"] == digest and sha(carpeta / "reproducido.zip") == digest, "ZIP_REPRODUCIBILIDAD")
     lock = (backend / "requirements.lock").read_text(encoding="utf-8")
@@ -128,10 +130,8 @@ def verificar_zip(carpeta: Path, backend: Path, digest: str, fase: str) -> None:
     require(p.returncode == 0, "VERIFICADOR_OFICIAL_DEL_ZIP")
     dependencias = leer(carpeta / "pip-audit.json")["dependencies"]
     observed = {re.sub(r"[-_.]+", "-", d["name"]).lower(): d["version"] for d in dependencias}
-    require(len(observed) == len(dependencias) and observed == manifest["distribuciones"],
-            "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
-    if not all(d["vulns"] == [] for d in dependencias):
-        admitir_en_dependencias(fase, backend, carpeta / "pip-audit.json", manifest["lock"]["sha256"], dependencias)
+    require(len(observed) == len(dependencias) and observed == manifest["distribuciones"]
+            and all(d["vulns"] == [] for d in dependencias), "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
 
 
 def bin_sha(bundle: Path, prefix: str) -> str:
@@ -167,8 +167,8 @@ def verificar_herramientas(carpeta: Path, infra: Path) -> dict[str, str]:
 
 def verificar_evidencias(
     infra: Path, backend: Path, carpeta: Path, huella: str, *, exigir_vigencia: bool, fase: str = "aplicacion",
-) -> dict:
-    """Exige cero hallazgos, salvo los que `excepcion` admite en esta fase."""
+) -> tuple[dict, bool]:
+    """Exige cero hallazgos, salvo los que `excepcion` admite en esta fase. Dice además si hubo alguno."""
     index = fichero(carpeta, "evidencias.json")
     require(re.fullmatch(r"[0-9a-f]{64}", huella) and sha(index) == huella, "MANIFIESTO_NO_REVISADO")
     evidence = leer(index)
@@ -184,12 +184,13 @@ def verificar_evidencias(
         == {path for path in evidence["fuentes"]["backend"] if path.startswith("app/")},
         "ZIP_FUENTES_INCOMPLETAS",
     )
-    verificar_zip(carpeta, backend, archivos[ZIP], fase)
+    verificar_zip(carpeta, backend, archivos[ZIP])
     subjects = {"zip": archivos[ZIP], **verificar_herramientas(carpeta, infra)}
     # SHA-256 de los dos ZIP oficiales, que `verificar_herramientas` acaba de comprobar.
     oficiales = {"terraform": herramientas.CHECKSUMS_DE_TERRAFORM[PLATAFORMA],
                  "provider": herramientas.CHECKSUMS_DEL_PROVIDER[PLATAFORMA]}
     require(set(evidence["trivy"]) == SCANS, "FALTAN_ESCANEOS")
+    con_excepcion = False
     for name, digest in subjects.items():
         report = leer(carpeta / f"trivy-{name}.json")
         claim = evidence["trivy"][name]
@@ -197,14 +198,16 @@ def verificar_evidencias(
         accionables = extraer_accionables(report)
         if accionables:
             admitir_en_binario(fase, infra, name, oficiales.get(name), accionables)
+            con_excepcion = True
         if exigir_vigencia:
             expiry = datetime.fromisoformat(claim["db_next_update"].replace("Z", "+00:00"))
             require(expiry > datetime.now(timezone.utc), "TRIVY_DB_VENCIDA")
-    return subjects
+    return subjects, con_excepcion
 
 
 def revisar_expediente(
     infra: Path, artifacts: Path, folder: Path, digest: str, subjects: dict, fase: str = "aplicacion",
+    *, con_excepcion: bool = False,
 ) -> None:
     """Deriva la representación del plan y el estado con los binarios verificados, sin backend."""
     files = {"plan.tfplan", "estado.tfstate", "contrato.json"} | ({"aplicacion.tfstate"} if fase == "api" else set())
@@ -215,6 +218,9 @@ def revisar_expediente(
             and index["fase"] == fase and fase in ROOT_DE_FASE, "REVISION_INVENTARIO")
     for name in files:
         require(sha(fichero(folder, name)) == index["archivos"][name], "REVISION_HASH")
+    contract = leer(folder / "contrato.json")
+    if con_excepcion and fase == "actualizacion-lambda":
+        require(contract["zip_anterior_sha256"] == ZIP_DE_TASK033, "EXCEPCION_YA_USADA")
     require(herramientas.plataforma_actual() == PLATAFORMA, "REVISION_REQUIERE_LINUX_AMD64")
     with tempfile.TemporaryDirectory(prefix="lambda-show-") as directory:
         root = Path(directory)
@@ -271,14 +277,16 @@ def revisar_expediente(
                 state.update(terraform_version=TF, values={"outputs": {}})
             return state
 
-        versiones = {"red": VERSIONES_DE_ESTADO, "actualizacion-lambda": VERSIONES_DE_APLICACION}.get(fase, {TF})
+        versiones = {"red": VERSIONES_DE_ESTADO, "actualizacion-lambda": VERSIONES_DE_APLICACION,
+                     "aviso-api": VERSIONES_DE_APLICACION}.get(fase, {TF})
         state = leer_estado("estado.tfstate", versiones, vacio=fase in {"aplicacion", "api"})
         aplicacion = leer_estado("aplicacion.tfstate", VERSIONES_DE_APLICACION, vacio=False) if fase == "api" else None
-    contract = leer(folder / "contrato.json")
     if fase == "red":
         comprobar_plan_de_red(plan, state, contract)
     elif fase == "actualizacion-lambda":
         comprobar_actualizacion(plan, state, contract, subjects["zip"])
+    elif fase == "aviso-api":
+        comprobar_aviso(plan, state, contract, subjects["zip"])
     elif fase == "api":
         comprobar_alta_de_api(plan, state, aplicacion, contract, subjects["zip"])
     else:
@@ -297,14 +305,14 @@ def main() -> int:
     args = parser.parse_args()
     infra = Path(__file__).resolve().parents[2]
     try:
-        subjects = verificar_evidencias(
+        subjects, con_excepcion = verificar_evidencias(
             infra, args.backend.resolve(), args.evidencias.resolve(), args.sha256_revisado,
             exigir_vigencia=args.preplan or args.revision is not None, fase=args.fase,
         )
         if args.revision is not None:
             require(bool(args.sha256_revision), "REVISION_NO_VINCULADA")
             revisar_expediente(infra, args.evidencias.resolve(), args.revision.resolve(),
-                               args.sha256_revision, subjects, args.fase)
+                               args.sha256_revision, subjects, args.fase, con_excepcion=con_excepcion)
             print(f"Guardas del plan guardado y estado exactos aprobadas para {args.fase}.")
         else:
             print("Identidades y auditorías del expediente offline aprobadas en las fechas registradas.")

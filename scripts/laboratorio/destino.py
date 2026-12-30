@@ -59,7 +59,8 @@ SECRETO_FICTICIO: Final = "test"
 
 #: Servicios cuyo endpoint local es **obligatorio**. Son los de ADR-003 mas STS,
 #: que es el que responde a la comprobacion de identidad, y desde Task/031 EC2 y
-#: RDS, que usa el root de datos (red privada y base de datos de ADR-010).
+#: RDS, que usa el root de datos (red privada y base de datos de ADR-010). SNS
+#: recibe desde Task/034 el aviso de las alarmas de la API.
 SERVICIOS: Final = (
     "apigatewayv2",
     "cloudwatch",
@@ -69,6 +70,7 @@ SERVICIOS: Final = (
     "logs",
     "rds",
     "s3",
+    "sns",
     "ssm",
     "sts",
 )

@@ -44,7 +44,7 @@ muestra al usuario.**
 3. La versión nueva y la retirada de su aceptación van en el mismo commit. Por separado, CI falla.
 4. El usuario fusiona el PR. Con el CI de `main` en verde, se normaliza `main` en `dev`.
 5. Con cada versión se retira también su parte de la excepción de despliegue
-   ([§4.2](#42-cambiar-los-archivos)). Con las tres, se borra entera.
+   ([§4.2](#42-cambiar-los-archivos)). Pillow ya no tiene parte en ella; con las otras dos, se borra entera.
 6. Desplegar en AWS la versión nueva es otra operación, con su autorización
    ([§6](#6-lo-que-queda-después)).
 
@@ -96,8 +96,8 @@ todo eso en Linux, escanea la imagen y construye dos veces el paquete de Lambda.
 La 13.1.0 anuncia otro método por defecto para reducir colores. No afecta a las miniaturas: la
 aplicación no usa `quantize` ni convierte a paleta.
 
-En `personal-blog-infra`, el documento de aceptaciones y la entrada `lock` de la excepción
-([§4.2](#42-cambiar-los-archivos)) se actualizan en su siguiente rama de mantenimiento.
+En `personal-blog-infra`, el documento de aceptaciones se actualiza en su siguiente rama. La excepción de
+despliegue no cambia: no incluye Pillow desde Task034.
 
 ## 4. Terraform y el provider
 
@@ -154,9 +154,9 @@ Las sumas son las de los ZIP oficiales, tal como aparecen en `SHA256SUMS`.
 | `tests/security/test_vulnerability_gate.py` | Quitar `terraform` de `ACEPTADAS_EL_2026_12_27` y del recuento | Quitar `provider-aws` de los dos sitios, y `PROVIDER_FIJADO` |
 | `scripts/lambda_gate/excepcion.py` y `tests/lambda_gate/test_excepcion.py` | Quitar la entrada `terraform` y sus casos | Quitar la entrada `provider` y sus casos |
 
-Si no queda ninguna entrada en la excepción, se borran esos dos archivos. En `gate.py`, las dos llamadas
-a `admitir_en_…` se cambian por un `require` con el código que ya usaban: `TRIVY_ACCIONABLES` y
-`PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS`. Mientras la excepción y S-09 no coincidan, la prueba
+Si no queda ninguna entrada en la excepción, se borran esos dos archivos. En `gate.py`, la llamada a
+`admitir_en_binario` se cambia por un `require` con el código `TRIVY_ACCIONABLES`, y se retiran
+`con_excepcion` y su comprobación. Mientras la excepción y S-09 no coincidan, la prueba
 `test_la_lista_es_exactamente_la_que_acepta_s09` falla.
 
 En cada entrada del baseline:
