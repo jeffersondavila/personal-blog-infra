@@ -579,7 +579,8 @@ aws cloudwatch get-metric-statistics --namespace AWS/ApiGateway --metric-name Co
 `Previsto` se compara con **USD 32.51**: los 33.51 del
 [diseño §10](../architecture/task033-api-gateway-design.md#10-costo) menos 1.00 del dominio, que no
 se paga en AWS. Si lo supera, la causa se explica antes de volver a abrir la API. Punto de partida, el
-2026-12-29 y antes de que la API facture: 26.46 gastados y 28.34 previstos.
+2026-12-29 y antes de que la API facture: 26.46 gastados y 28.34 previstos. El presupuesto es mensual y
+vuelve a cero el último día del mes a las 18:00 de Guatemala, cuando cambia el mes en UTC.
 
 **Lo que AWS creó por su cuenta** al crear la API, y Terraform no administra:
 

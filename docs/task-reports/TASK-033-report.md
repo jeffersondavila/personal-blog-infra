@@ -400,7 +400,7 @@ abierta cinco minutos, se validó y **quedó cerrada**.
 | Comprobación | Resultado |
 | --- | --- |
 | `/health` por HTTPS | 200, con el `X-Request-ID` que añade el backend |
-| `/`, `/ready`, `/docs`, `/openapi.json` y `POST /health` | 404 sin `X-Request-ID`. No ejecutan la Lambda, ni cuentan en la métrica de peticiones |
+| `/`, `/ready`, `/docs`, `/openapi.json` y `POST /health` | 404. No ejecutan la Lambda: no cuentan en la métrica de peticiones ni aparecen en el registro. En las cuatro primeras se comprobó además que no llevan `X-Request-ID` |
 | Panel sin sesión | 401 |
 | Perfil y sitemap | 500, como estaba previsto hasta que Task036 cree las tablas |
 | TLS | 1.3 y 1.2. Rechaza 1.1 y 1.0, y no atiende HTTP sin cifrar |
