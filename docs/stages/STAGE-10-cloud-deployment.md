@@ -3,11 +3,11 @@
 | Campo | Valor |
 | --- | --- |
 | **Número** | 10 |
-| **Estado** | En progreso — **3/7 aprobadas**. `Task/030` el 2026-09-29, `Task/031` el 2026-10-21 y `Task/032` el 2026-12-27 |
+| **Estado** | En progreso — **4/7 aprobadas**. `Task/030` el 2026-09-29, `Task/031` el 2026-10-21, `Task/032` el 2026-12-27 y `Task/033` el 2026-12-29 |
 | **Dependencias** | [ETAPA 09](STAGE-09-cloud-accounts.md) |
 | **Tareas** | 7 |
-| **Aprobadas** | 3 |
-| **Avance** | ≈ 43 % |
+| **Aprobadas** | 4 |
+| **Avance** | ≈ 57 % |
 | **Hito que completa** | Blog en línea y accesible por dominio propio. |
 
 ---
@@ -62,6 +62,22 @@ con la aceptación expresa de las excepciones 5, 6 y 8. La etapa pasa a **2/7 �
 **2026-12-27 — Task032 Aprobada.** Lambda privada validada con acceso a SSM
 en dos AZ, a RDS mediante TLS y a S3. Task033 sigue pendiente.
 [Aprobación de Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
+
+**2026-12-28 — Task033 En progreso, fase offline terminada.** El usuario aprobó el diseño de
+API Gateway el 2026-12-27 y la implementación está probada sin AWS.
+
+**2026-12-29 — Despliegue de Task033 autorizado con condiciones.** El usuario aceptó desplegar con los
+hallazgos conocidos de Pillow, Terraform y el provider, que quedan como
+[deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033).
+
+**2026-12-29 — Task033 Lista para validación.** La Lambda quedó actualizada y la API, creada, validada y
+**cerrada**. El costo real se lee el 2026-12-31.
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
+[Diseño](../architecture/task033-api-gateway-design.md) ·
+[Resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws).
+
+**2026-12-29 — Task033 Aprobada.** La etapa pasa a **4/7 ≈ 57 %** y el avance global, a **33/41 ≈ 80 %**.
+Siguiente: `Task/034`, **Pendiente y no iniciada**. [Registro de aprobación](../task-reports/TASK-033-report.md#15-aprobación-de-task033).
 
 ## Objetivo
 
@@ -142,8 +158,8 @@ laboratorio se corrige.
 | `Task/030-Desplegar-Amazon-S3` | Bucket, CORS, políticas, URLs prefirmadas, lifecycle. **Validación de `S3Storage` contra S3 real**. Resuelve **D-08**. **Excepción D-06:** bucket de estado y protección, migración OIDC y custodia/migración del estado del propio bootstrap. *(Enmienda `Task/028.2`: se retiran el **destino de los backups del VPS** y la **materialización de D-16**, que pierden objeto con los backups administrados de RDS.)* | `Task/029` |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` *(antes `Task/031-Desplegar-SSM-y-CloudWatch`; `Task/028.2`)* | Parámetros **`SecureString`** y permisos IAM mínimos. **CloudWatch mínimo**: grupos de logs, **retención corta y explícita** (**D-11**), alarmas mínimas. Integración `CloudWatch → Grafana Cloud`: **decide e implementa D-20**, con modelo IAM de **solo lectura** y **D-19** verificada antes. **Alcance exclusivamente AWS.** Además: **VPC, subnets, security groups y rutas o *endpoints*** (**D-22**), **RDS privado** con *parameter group*, KMS y credenciales (**D-23**), **acceso operativo privado** (**D-24**), **restore sintético y PITR** demostrados (**D-10**), y runbooks, inventarios y guardas ampliados | `Task/030` *(antes `Task/029`)* |
 | `Task/032-Desplegar-AWS-Lambda` | Función, rol IAM, configuración, memoria y timeout. ***Reserved Concurrency*** coherente con el pool de PgBouncer, **RTT real `Lambda → PgBouncer` medido** y *wiring* de `S3Storage`. *(Enmienda `Task/028.2`: Lambda **conectada a la VPC**, `DATABASE_URL` hacia **RDS** con **TLS verificado**, secretos según **D-23**, *Reserved Concurrency* y pool **medidos** frente a `max_connections`, **latencia `Lambda ↔ RDS` medida**, y tráfico real a PostgreSQL, S3, SSM y logs **sin NAT**.)* | `Task/030`, `Task/031` |
-| `Task/033-Desplegar-API-Gateway` | HTTP API, rutas, CORS, throttling. *(Desde `Task/028.2`: logs y métricas del API con la política **D-11**.)* | `Task/032` |
-| `Task/034-Desplegar-Cloudflare-Pages` | Build de React, variables, dominio. | `Task/033` |
+| `Task/033-Desplegar-API-Gateway` | HTTP API, rutas, CORS, throttling. *(Desde `Task/028.2`: logs y métricas del API con la política **D-11**.)* *(Diseño del 2026-12-27: el CORS queda solo en el backend.)* | `Task/032` |
+| `Task/034-Desplegar-Cloudflare-Pages` | Build de React, variables, dominio. **Requisito del 2026-12-27:** aviso por correo que funcione para las alarmas de peticiones y de 5xx antes de dejar la API abierta de forma permanente. | `Task/033` |
 | `Task/035-Configurar-DNS` | Dominio principal, `www`, `api`, `media` si corresponde. | `Task/034` |
 | `Task/036-Publicar-Primer-Contenido` | Migraciones, administrador, perfil, artículo, review, video, imágenes. *(Enmienda `Task/028.2`: migraciones por el **canal privado D-24**, con identidad SQL distinta y **backup previo**; recuperación del administrador **R-43** y purga **R-44** según el diseño de `Task/029`.)* | `Task/035` |
 
@@ -172,7 +188,11 @@ laboratorio se corrige.
       métricas y `DescribeAlarms` de `blog-prod-*`, sin `logs:*` ni credenciales de larga vida. Explore
       con métricas reales de RDS: PASS.)*
 - [ ] La Lambda responde correctamente a través de API Gateway.
-- [ ] API Gateway tiene throttling configurado.
+      *(`Task/033`, aprobada el 2026-12-29: `/health` da 200 por HTTPS y el panel sin sesión, 401. Faltan
+      las rutas que leen la base, que dan 500 hasta que `Task/036` cree las tablas.)*
+- [x] API Gateway tiene throttling configurado.
+      *(`Task/033`, aprobada el 2026-12-29: 10 peticiones por segundo con ráfagas de 20, y límites propios
+      en el login, `/health` y el sitemap. En AWS, 15 de 20 peticiones simultáneas recibieron 429.)*
 - [ ] El frontend está publicado en Cloudflare Pages y consume el API real.
 - [ ] El dominio resuelve por HTTPS con certificado válido.
 - [ ] Existe contenido real publicado y visible en el sitio.

@@ -56,6 +56,10 @@ lambda_timeout_s  = 30
 # BLOG_DATABASE_URL apunta a un destino que no existe: /health no consulta la
 # base de datos (app/api/health.py) y es el unico endpoint del smoke. /ready si
 # la consultaria, y por eso NO forma parte del camino critico de esta tarea.
+#
+# BLOG_TRUSTED_PROXY_HOP_COUNT = "0" es el valor de Lambda (DH-033-6): Mangum ya
+# entrega la direccion que observo API Gateway, y con 1 el visitante podria
+# falsificarla. Se declara aunque sea el valor por defecto, para que sea explicito.
 variables_de_la_aplicacion = {
   BLOG_APP_ENV              = "local"
   BLOG_LOG_LEVEL            = "INFO"
@@ -66,6 +70,8 @@ variables_de_la_aplicacion = {
   BLOG_STORAGE_REGION       = "us-east-1"
   BLOG_PUBLIC_SITE_BASE_URL = "http://localhost:8081"
   BLOG_AUTH_COOKIE_SECURE   = "false"
+
+  BLOG_TRUSTED_PROXY_HOP_COUNT = "0"
 }
 
 # --- CloudWatch Logs -------------------------------------------------------

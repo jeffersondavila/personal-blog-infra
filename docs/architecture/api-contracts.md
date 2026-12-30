@@ -363,7 +363,7 @@ almacene no significa que se publique.
 | Forma exacta de las transiciones de estado | `Task/012` | **Cerrado** (2026-09-01) — **subrecursos dedicados**; ver §14.2 |
 | Cabecera concreta del correlation ID | `Task/017` | **Cerrada** (2026-09-06) — `X-Request-ID`, 8–64 caracteres de `[A-Za-z0-9_-]`, UUIDv4 al generar; ver §9.1 y §9.2 |
 | Mecanismo de autenticación y forma de la sesión | `Task/011` | **Cerrado** (2026-09-01) — sesión opaca en cookie `HttpOnly`; ver §13 |
-| Límites de tamaño y tipos MIME permitidos | `Task/010`, `Task/018` | **Base cerrada** (2026-08-28) — 5 MiB y JPEG/PNG/WebP; `Task/018` endurece |
+| Límites de tamaño y tipos MIME permitidos | `Task/010`, `Task/018`, `Task/033` | **Base cerrada** (2026-08-28) — JPEG/PNG/WebP; `Task/018` endurece. Tamaño: **4 MiB** desde `Task/033` (DH-033-12); eran 5 MiB, que no caben en una invocación de Lambda |
 | Configuración concreta de rate limiting | `Task/011`, `Task/018` | **Cerrada para `login`** (2026-09-01) — 10 intentos / 300 s por IP, con `Retry-After`; `Task/018` endurece |
 | **Representación pública de una referencia a `MediaAsset`** | `Task/010` | **Cerrado** (2026-08-28) — `alt_text`, `width`, `height` y **`access_url`**; ver §12 |
 | Especificación OpenAPI generada | `Task/009`, `Task/012` y `Task/012.1` | **Completa para el MVP** — 11 rutas públicas, 3 de acceso y **24** administrativas: **38 patrones de ruta** en total, de los cuales **27** son administrativos o de acceso y suman **39 operaciones** método+ruta |
@@ -692,7 +692,8 @@ cuenta. La invariante 9 de CONTENT_MODEL.md no hace excepción para el administr
 | `409` | `invalid_{post,book_review,video,project}_state` | Transición no válida para el estado actual |
 | `409` | `media_in_use` | La imagen está referenciada; los usos van en `details.usos` |
 | `409` | `alt_text_conflict` | Se propuso un texto alternativo distinto del que la imagen ya tiene. **No se sobrescribe** |
-| `413` / `415` | `payload_too_large` / `unsupported_image_type` | Límites de carga (`Task/010`) |
+| `413` | `payload_too_large`, `image_too_large` | Límites de carga (`Task/010`): 4 MiB por archivo desde `Task/033`. El primero lo da el transporte y el segundo la validación de la imagen, que también cubre los 40 millones de píxeles |
+| `415` | `unsupported_image_type` | Formato distinto de JPEG, PNG o WebP (`Task/010`) |
 | `422` | `media_without_alt_text` | El perfil referencia una imagen sin texto alternativo, y siempre es visible |
 | `422` | `invalid_slug`, `invalid_image`, `invalid_rating`, `unknown_reference`, `validation_error` | Contenido de la petición |
 

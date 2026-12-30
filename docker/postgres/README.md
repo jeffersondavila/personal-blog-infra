@@ -15,6 +15,9 @@ Contiene los bytes exactos del OCI validado y conserva los APK de I9 cuyas
 revisiones fueron retiradas del índice público. El consumidor fija el digest
 del manifiesto de plataforma y comprueba además la configuración y cada capa.
 La base es un insumo para construir la imagen final de Compose y CI.
+La estación de trabajo guarda otra copia de la base, y la imagen final ya construida, en
+`%LOCALAPPDATA%\personal-blog-infra\pendientes\postgres`. `%LOCALAPPDATA%\personal-blog-infra\LEEME.md`
+dice cómo cargarla y hasta cuándo se guarda.
 [Patrón de MinIO](../minio/README.md) ·
 [Evidencia I10](../../docs/task-reports/TASK-032-report.md#14-iteración-10--evaluación-aislada-de-postgresql-y-portainer-2026-11-24).
 

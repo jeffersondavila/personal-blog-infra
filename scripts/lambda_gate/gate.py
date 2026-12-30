@@ -18,6 +18,9 @@ from zipfile import BadZipFile, ZipFile
 from scripts.laboratorio import herramientas
 from scripts.security.vulnerability_gate import extraer_accionables
 
+from .actualizacion import VERSIONES_DE_ESTADO as VERSIONES_DE_APLICACION, comprobar_actualizacion
+from .api import comprobar_alta_de_api
+from .excepcion import admitir_en_binario, admitir_en_dependencias
 from .plan import GateError, comprobar_plan, require
 from .red import VERSIONES_DE_ESTADO, comprobar_estado_persistido, comprobar_plan_de_red
 
@@ -26,11 +29,19 @@ CA_RDS = "app/certificates/rds-us-east-2-bundle.pem"
 CA_SHA256 = "d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5"
 TF = herramientas.VERSION_DE_TERRAFORM
 AWS = herramientas.VERSION_DEL_PROVIDER
-CHECK_BACKEND = {"pyproject.toml", "requirements.lock", "requirements-dev.lock", "scripts/empaquetar_lambda.py"}
+CHECK_BACKEND = {
+    "pyproject.toml", "requirements.lock", "requirements-dev.lock", "scripts/empaquetar_lambda.py",
+    "scripts/auditar_dependencias.py",
+}
 MODULOS = (
     "computo", "identidad", "parametros", "registro", "red", "base_de_datos", "ejecutor_privado",
-    "credenciales_sql", "exportacion", "alarmas_rds", "lectura_grafana",
+    "credenciales_sql", "exportacion", "alarmas_rds", "lectura_grafana", "api_http",
 )
+ROOTS = ("terraform", "terraform-datos", "terraform-api")
+ROOT_DE_FASE = {
+    "red": "terraform-datos", "aplicacion": "terraform", "reparacion-iam": "terraform",
+    "actualizacion-lambda": "terraform", "api": "terraform-api",
+}
 SCANS = {"zip", "terraform", "provider"}
 PLATAFORMA = "linux_amd64"
 TF_ZIP = f"terraform_{TF}_{PLATAFORMA}.zip"
@@ -68,7 +79,7 @@ def fichero(root: Path, nombre: str) -> Path:
 
 def huellas_fuente(infra: Path, backend: Path) -> dict:
     root = infra / "terraform"
-    roots = (root, infra / "terraform-datos")
+    roots = [infra / nombre for nombre in ROOTS]
     sources = [p for item in roots for p in item.glob("*.tf") if p.name != "backend.generado.tf"]
     for modulo in MODULOS:
         module_dir = root / "modulos" / modulo
@@ -90,7 +101,7 @@ def huellas_fuente(infra: Path, backend: Path) -> dict:
     }
 
 
-def verificar_zip(carpeta: Path, backend: Path, digest: str) -> None:
+def verificar_zip(carpeta: Path, backend: Path, digest: str, fase: str) -> None:
     manifest = leer(carpeta / "manifiesto.json")
     require(manifest["sha256"] == digest and sha(carpeta / "reproducido.zip") == digest, "ZIP_REPRODUCIBILIDAD")
     lock = (backend / "requirements.lock").read_text(encoding="utf-8")
@@ -117,10 +128,10 @@ def verificar_zip(carpeta: Path, backend: Path, digest: str) -> None:
     require(p.returncode == 0, "VERIFICADOR_OFICIAL_DEL_ZIP")
     dependencias = leer(carpeta / "pip-audit.json")["dependencies"]
     observed = {re.sub(r"[-_.]+", "-", d["name"]).lower(): d["version"] for d in dependencias}
-    require(
-        len(observed) == len(dependencias) and observed == manifest["distribuciones"]
-        and all(d["vulns"] == [] for d in dependencias), "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS",
-    )
+    require(len(observed) == len(dependencias) and observed == manifest["distribuciones"],
+            "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
+    if not all(d["vulns"] == [] for d in dependencias):
+        admitir_en_dependencias(fase, backend, carpeta / "pip-audit.json", manifest["lock"]["sha256"], dependencias)
 
 
 def bin_sha(bundle: Path, prefix: str) -> str:
@@ -130,15 +141,21 @@ def bin_sha(bundle: Path, prefix: str) -> str:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def verificar_roots(infra: Path) -> None:
+    """La misma version de Terraform, del provider y de su lock en cada root que se despliega."""
+    pins_zip = {platform: "zh:" + checksum for platform, checksum in herramientas.CHECKSUMS_DEL_PROVIDER.items()}
+    for root in ROOTS:
+        version = (infra / root / "versions.tf").read_text(encoding="utf-8")
+        require(f'required_version = "= {TF}"' in version and f'version = "= {AWS}"' in version, "VERSION_ROOT")
+        lock = (infra / root / ".terraform.lock.hcl").read_text(encoding="utf-8")
+        herramientas.verificar_lock(lock, zip_por_plataforma=pins_zip)
+
+
 def verificar_herramientas(carpeta: Path, infra: Path) -> dict[str, str]:
     pin = herramientas.CHECKSUMS_DE_TERRAFORM[PLATAFORMA]
     herramientas.verificar_checksum(carpeta / TF_ZIP, pin)
     herramientas.verificar_checksum(carpeta / AWS_ZIP, herramientas.CHECKSUMS_DEL_PROVIDER[PLATAFORMA])
-    version = (infra / "terraform/versions.tf").read_text(encoding="utf-8")
-    require(f'required_version = "= {TF}"' in version and f'version = "= {AWS}"' in version, "VERSION_ROOT")
-    lock = (infra / "terraform/.terraform.lock.hcl").read_text(encoding="utf-8")
-    pins_zip = {platform: "zh:" + checksum for platform, checksum in herramientas.CHECKSUMS_DEL_PROVIDER.items()}
-    herramientas.verificar_lock(lock, zip_por_plataforma=pins_zip)
+    verificar_roots(infra)
     entries = leer(infra / "security/vulnerability-baseline.json")["images"]
     (terra,) = [entry for entry in entries if entry["key"] == "terraform"]
     require(terra["expected_sha256"] == pin and terra["reference"] == "terraform:" + TF, "IDENTIDAD_COMPARTIDA_S09")
@@ -148,7 +165,10 @@ def verificar_herramientas(carpeta: Path, infra: Path) -> dict[str, str]:
     }
 
 
-def verificar_evidencias(infra: Path, backend: Path, carpeta: Path, huella: str, *, exigir_vigencia: bool) -> dict:
+def verificar_evidencias(
+    infra: Path, backend: Path, carpeta: Path, huella: str, *, exigir_vigencia: bool, fase: str = "aplicacion",
+) -> dict:
+    """Exige cero hallazgos, salvo los que `excepcion` admite en esta fase."""
     index = fichero(carpeta, "evidencias.json")
     require(re.fullmatch(r"[0-9a-f]{64}", huella) and sha(index) == huella, "MANIFIESTO_NO_REVISADO")
     evidence = leer(index)
@@ -164,14 +184,19 @@ def verificar_evidencias(infra: Path, backend: Path, carpeta: Path, huella: str,
         == {path for path in evidence["fuentes"]["backend"] if path.startswith("app/")},
         "ZIP_FUENTES_INCOMPLETAS",
     )
-    verificar_zip(carpeta, backend, archivos[ZIP])
+    verificar_zip(carpeta, backend, archivos[ZIP], fase)
     subjects = {"zip": archivos[ZIP], **verificar_herramientas(carpeta, infra)}
+    # SHA-256 de los dos ZIP oficiales, que `verificar_herramientas` acaba de comprobar.
+    oficiales = {"terraform": herramientas.CHECKSUMS_DE_TERRAFORM[PLATAFORMA],
+                 "provider": herramientas.CHECKSUMS_DEL_PROVIDER[PLATAFORMA]}
     require(set(evidence["trivy"]) == SCANS, "FALTAN_ESCANEOS")
     for name, digest in subjects.items():
         report = leer(carpeta / f"trivy-{name}.json")
         claim = evidence["trivy"][name]
         require(claim["subject_sha256"] == digest and report["SchemaVersion"] == 2 and report["Results"], "TRIVY_IDENTIDAD")
-        require(not extraer_accionables(report), "TRIVY_ACCIONABLES")
+        accionables = extraer_accionables(report)
+        if accionables:
+            admitir_en_binario(fase, infra, name, oficiales.get(name), accionables)
         if exigir_vigencia:
             expiry = datetime.fromisoformat(claim["db_next_update"].replace("Z", "+00:00"))
             require(expiry > datetime.now(timezone.utc), "TRIVY_DB_VENCIDA")
@@ -182,12 +207,12 @@ def revisar_expediente(
     infra: Path, artifacts: Path, folder: Path, digest: str, subjects: dict, fase: str = "aplicacion",
 ) -> None:
     """Deriva la representación del plan y el estado con los binarios verificados, sin backend."""
-    files = {"plan.tfplan", "estado.tfstate", "contrato.json"}
+    files = {"plan.tfplan", "estado.tfstate", "contrato.json"} | ({"aplicacion.tfstate"} if fase == "api" else set())
     pin = fichero(folder, "revision.json")
     require(re.fullmatch(r"[0-9a-f]{64}", digest) and sha(pin) == digest, "REVISION_NO_VINCULADA")
     index = leer(pin)
     require(index["zip_sha256"] == subjects["zip"] and set(index["archivos"]) == files
-            and index["fase"] == fase and fase in {"red", "aplicacion", "reparacion-iam"}, "REVISION_INVENTARIO")
+            and index["fase"] == fase and fase in ROOT_DE_FASE, "REVISION_INVENTARIO")
     for name in files:
         require(sha(fichero(folder, name)) == index["archivos"][name], "REVISION_HASH")
     require(herramientas.plataforma_actual() == PLATAFORMA, "REVISION_REQUIERE_LINUX_AMD64")
@@ -211,7 +236,7 @@ def revisar_expediente(
                           + json.dumps(str(root / "mirror")) + '\n    include = ["' + herramientas.PROVIDER
                           + '"]\n  }\n}\n', encoding="utf-8")
         for name in ("versions.tf", ".terraform.lock.hcl"):
-            shutil.copyfile(infra / ("terraform-datos" if fase == "red" else "terraform") / name, root / name)
+            shutil.copyfile(infra / ROOT_DE_FASE[fase] / name, root / name)
         environment = {
             "PATH": os.defpath, "CHECKPOINT_DISABLE": "1", "TF_IN_AUTOMATION": "1",
             "TF_CLI_CONFIG_FILE": str(config), "AWS_EC2_METADATA_DISABLED": "true",
@@ -228,24 +253,34 @@ def revisar_expediente(
         (installed,) = list((root / ".terraform/providers").glob("**/terraform-provider-aws_*"))
         require(sha(installed) == subjects["provider"], "REVISION_PROVIDER")
         plan = json.loads(correr("show", "-json", str(fichero(folder, "plan.tfplan"))))
-        path_state = fichero(folder, "estado.tfstate")
-        stored_state = leer(path_state)
-        versiones = VERSIONES_DE_ESTADO if fase == "red" else {TF}
-        require(
-            stored_state["version"] == 4 and stored_state["terraform_version"] in versiones
-            and type(stored_state["serial"]) is int and stored_state["serial"] >= 0
-            and (fase != "aplicacion" or (stored_state["resources"] == [] and stored_state["outputs"] == {})),
-            "ESTADO_INCOHERENTE_CON_FASE",
-        )
-        if fase == "red":
-            comprobar_estado_persistido(stored_state)
-        state = json.loads(correr("show", "-json", str(path_state)))
-        if set(state) == {"format_version"}:
-            # El show de un v4 vacío omite la representación de los valores.
-            state.update(terraform_version=TF, values={"outputs": {}})
+
+        def leer_estado(nombre, versiones, *, vacio):
+            path_state = fichero(folder, nombre)
+            stored_state = leer(path_state)
+            require(
+                stored_state["version"] == 4 and stored_state["terraform_version"] in versiones
+                and type(stored_state["serial"]) is int and stored_state["serial"] >= 0
+                and (not vacio or (stored_state["resources"] == [] and stored_state["outputs"] == {})),
+                "ESTADO_INCOHERENTE_CON_FASE",
+            )
+            if fase == "red":
+                comprobar_estado_persistido(stored_state)
+            state = json.loads(correr("show", "-json", str(path_state)))
+            if set(state) == {"format_version"}:
+                # El show de un v4 vacío omite la representación de los valores.
+                state.update(terraform_version=TF, values={"outputs": {}})
+            return state
+
+        versiones = {"red": VERSIONES_DE_ESTADO, "actualizacion-lambda": VERSIONES_DE_APLICACION}.get(fase, {TF})
+        state = leer_estado("estado.tfstate", versiones, vacio=fase in {"aplicacion", "api"})
+        aplicacion = leer_estado("aplicacion.tfstate", VERSIONES_DE_APLICACION, vacio=False) if fase == "api" else None
     contract = leer(folder / "contrato.json")
     if fase == "red":
         comprobar_plan_de_red(plan, state, contract)
+    elif fase == "actualizacion-lambda":
+        comprobar_actualizacion(plan, state, contract, subjects["zip"])
+    elif fase == "api":
+        comprobar_alta_de_api(plan, state, aplicacion, contract, subjects["zip"])
     else:
         comprobar_plan(plan, state, contract, subjects["zip"], reparacion_iam=fase == "reparacion-iam")
 
@@ -257,14 +292,14 @@ def main() -> int:
     parser.add_argument("--backend", required=True, type=Path)
     parser.add_argument("--preplan", action="store_true", help="Exige informes vigentes antes de preparar un plan.")
     parser.add_argument("--revision", type=Path, help="Expediente local con plan guardado y copia de estado.")
-    parser.add_argument("--fase", choices=("red", "aplicacion", "reparacion-iam"), default="aplicacion")
+    parser.add_argument("--fase", choices=tuple(ROOT_DE_FASE), default="aplicacion")
     parser.add_argument("--sha256-revision", help="Huella revisada de revision.json que liga el plan y estado exactos.")
     args = parser.parse_args()
     infra = Path(__file__).resolve().parents[2]
     try:
         subjects = verificar_evidencias(
             infra, args.backend.resolve(), args.evidencias.resolve(), args.sha256_revisado,
-            exigir_vigencia=args.preplan or args.revision is not None,
+            exigir_vigencia=args.preplan or args.revision is not None, fase=args.fase,
         )
         if args.revision is not None:
             require(bool(args.sha256_revision), "REVISION_NO_VINCULADA")

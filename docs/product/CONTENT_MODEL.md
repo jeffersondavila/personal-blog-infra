@@ -224,7 +224,7 @@ bucket privado.
 > La carga valida el MIME **decodificando** el archivo, genera una clave no
 > predecible y una miniatura derivada, y persiste metadatos y clave —nunca el
 > binario ni la URL—. Formatos y límites: `image/jpeg`, `image/png`,
-> `image/webp`; 5 MiB. `Task/018` endurece.
+> `image/webp`; 5 MiB (4 MiB desde `Task/033`). `Task/018` endurece.
 
 ### 3.8 `Administrator`
 

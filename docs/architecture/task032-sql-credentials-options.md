@@ -162,8 +162,8 @@ El ejemplo S3 usa S3 Standard en Ohio: 0.004/10 000 GET, 0.005/1000 PUT y
 0.023/GB-mes, [lista regional S3](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-2/index.csv).
 No incluye otra copia/versiones ni posible KMS: esos costos dependen del diseño descartado.
 
-Las listas del 2026-11-04, filas seleccionadas y SHA-256 quedan como evidencia local en
-`tmp/task032/iteration3/dh2-pricing-evidence.json` y `dh2-*-us-east-2.csv`. No son una lectura
+Estas cifras salen de las listas del 2026-11-04. Su copia local se borró en la limpieza de
+temporales del 2026-12-28; los enlaces llevan a la lista vigente. No son una lectura
 de Billing. Créditos y desembolso no se usan para ocultar el costo bruto; EX-029-D13 solo
 suspende el sublímite AWS de 5 y conserva el techo global de 20.
 

@@ -86,8 +86,9 @@ en la nube (`Task/023`). Restricción de diseño: sin estado en memoria entre pe
 sin trabajos en segundo plano de larga duración.
 
 ### Entrada HTTP
-El reverse proxy local reproduce el enrutado que hará API Gateway (rutas de sitio y de
-API, CORS). API Gateway añade throttling y TLS gestionado.
+El reverse proxy local reproduce el enrutado entre sitio y API. API Gateway publica solo
+`/api/v1/*`, `/health` y `/sitemap.xml`, y añade throttling y TLS gestionado. El CORS lo
+aplica el backend en los dos entornos (`Task/033`, DH-033-3).
 
 ### Base de datos
 El mismo motor PostgreSQL en ambos lados. Diferencia crítica: desde Lambda las

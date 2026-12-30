@@ -2,6 +2,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+import inspect
 import json
 import sys
 import tempfile
@@ -37,6 +38,12 @@ class SeparacionDeRootsTests(unittest.TestCase):
         self.assertNotIn("count", main)
         self.assertNotIn("for_each", main)
 
+    def test_el_stage_espera_a_que_existan_sus_rutas(self):
+        """AWS rechaza el limite de una ruta que aun no existe; ni Floci ni `terraform test` lo muestran."""
+        main = (RAIZ / "terraform/modulos/api_http/main.tf").read_text(encoding="utf-8")
+        stage = main.split('resource "aws_apigatewayv2_stage" "principal" {')[1].split("\n}\n")[0]
+        self.assertIn("\n  depends_on = [aws_apigatewayv2_route.publicada]", stage)
+
     def test_orden_de_cuatro_roots_y_destruccion_inversa(self):
         nombres = [r.nombre for r in lab.secuencia_de_roots("crear")]
         self.assertEqual(nombres, ["medios", "datos", "aplicacion", "api"])
@@ -46,6 +53,26 @@ class SeparacionDeRootsTests(unittest.TestCase):
         for tipo in ("aws_apigatewayv2_api", "aws_apigatewayv2_route", "aws_lambda_permission"):
             with self.subTest(tipo=tipo), self.assertRaises(lab.ErrorDelLaboratorio):
                 lab.exigir_ownership_disjunto({"aplicacion": [f"module.api_http.{tipo}.backend"]}, exigir_duennos=False)
+
+    def test_registro_y_alarmas_de_la_api_solo_viven_en_su_root(self):
+        propios = ["module.api_http.aws_cloudwatch_log_group.acceso", 'module.api_http.aws_cloudwatch_metric_alarm.this["5xx"]']
+        lab.exigir_ownership_disjunto({"api": propios}, exigir_duennos=False)
+        for direccion in propios:
+            for root in ("aplicacion", "datos", "medios"):
+                with self.subTest(direccion=direccion, root=root), self.assertRaises(lab.ErrorDelLaboratorio):
+                    lab.exigir_ownership_disjunto({root: [direccion]}, exigir_duennos=False)
+
+    def test_root_api_no_admite_registros_ni_alarmas_de_otros(self):
+        for ajeno in ("module.registro.aws_cloudwatch_log_group.funcion", 'module.alarmas_rds.aws_cloudwatch_metric_alarm.this["cpu"]'):
+            with self.subTest(ajeno=ajeno), self.assertRaises(lab.ErrorDelLaboratorio):
+                lab.exigir_ownership_disjunto({"api": [ajeno]}, exigir_duennos=False)
+
+    def test_una_api_sin_registro_o_sin_alarmas_esta_incompleta(self):
+        completa = [f"module.api_http.{tipo}.x" for tipo in lab.TIPOS_QUE_DEFINEN_A_CADA_ROOT["api"]]
+        lab.exigir_ownership_disjunto({"api": completa})
+        for tipo in ("aws_cloudwatch_log_group", "aws_cloudwatch_metric_alarm"):
+            with self.subTest(tipo=tipo), self.assertRaises(lab.ErrorDelLaboratorio):
+                lab.exigir_ownership_disjunto({"api": [d for d in completa if tipo not in d]})
 
     def test_root_api_no_puede_administrar_lambda_ni_parametros(self):
         for tipo in ("aws_lambda_function", "aws_ssm_parameter", "aws_iam_role"):
@@ -86,11 +113,15 @@ class ContratoDeAplicacionTests(unittest.TestCase):
         self.assertTrue(hasattr(lab, "escribir_variables_de_api"), "falta transporte separado de API")
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            destino = SimpleNamespace(region="us-east-1", cuenta_esperada="000000000000", endpoints={s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "lambda", "sts", "ssm", "s3")})
+            destino = SimpleNamespace(region="us-east-1", cuenta_esperada="000000000000", endpoints={s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts", "ssm", "s3")})
             with patch.object(lab, "DIRECTORIO_GENERADO_DE_API", root), patch.object(lab, "VARIABLES_GENERADAS_DE_API", root / "destino.tfvars.json"):
                 lab.escribir_variables_de_api(destino, CONTRATO)
                 recibido = json.loads((root / "destino.tfvars.json").read_text(encoding="utf-8"))
-            self.assertEqual(recibido, {**CONTRATO, "endpoints_aws": {s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "lambda", "sts")}})
+            self.assertEqual(recibido, {**CONTRATO, "endpoints_aws": {s: "http://127.0.0.1:4566" for s in ("apigatewayv2", "cloudwatch", "lambda", "logs", "sts")}})
+
+
+#: Lo que espera la via HTTP. Tambien puede ser la primera llamada a la funcion.
+ESPERA_HTTP = inspect.signature(lab.mod_verificacion.solicitar_camino_critico).parameters["tiempo_limite"].default
 
 
 class LambdaIndependienteTests(unittest.TestCase):
@@ -99,9 +130,15 @@ class LambdaIndependienteTests(unittest.TestCase):
         with patch.object(lab.mod_verificacion, "invocar_funcion", return_value=respuesta) as invocar:
             resultado = lab.comprobar_health_de_lambda(SimpleNamespace(es_local=True), CONTRATO)
             self.assertEqual(invocar.call_args.kwargs["evento"]["rawPath"], "/health")
-            self.assertEqual(invocar.call_args.kwargs["tiempo_limite"], 45)
+            self.assertEqual(invocar.call_args.kwargs["evento"]["routeKey"], "GET /health")
+            self.assertEqual(invocar.call_args.kwargs["tiempo_limite"], ESPERA_HTTP)
             invocar.assert_called_once()
             return resultado
+
+    def test_la_espera_cubre_la_primera_llamada_mas_lenta_observada(self):
+        """La primera llamada copia el codigo a un volumen: 45,9 y 47,5 s con respuesta 200."""
+        self.assertEqual(ESPERA_HTTP, 120)
+        self.assertGreater(lab.TIEMPO_DE_TRANSPORTE_HEALTH_FLOCI, 47.5)
 
     def test_no_invoca_destino_productivo(self):
         with patch.object(lab.mod_verificacion, "invocar_funcion") as invocar:

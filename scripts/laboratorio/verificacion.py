@@ -33,6 +33,9 @@ from .firma_aws import ClienteAws
 #: Version del API de Lambda en su ruta REST.
 RUTA_DE_LAMBDA = "/2015-03-31/functions"
 
+#: Prefijo del registro de acceso de la API (modulo `api_http`).
+PREFIJO_DEL_REGISTRO_DE_API = "/aws/apigateway/"
+
 
 class ErrorDeVerificacion(RuntimeError):
     """Una comprobacion funcional no dio el resultado que se esperaba."""
@@ -369,6 +372,38 @@ def apis_presentes(destino, *, prefijo: str, clave_aws: str, secreto: str) -> li
     return extraer_nombres_de_apis(cuerpo, prefijo=prefijo)
 
 
+def restos_de_la_api(destino, *, prefijo: str, clave_aws: str, secreto: str) -> list[str]:
+    """Todo lo que deja `terraform-api`: la API, su registro de acceso y sus alarmas."""
+    comun = {"clave_aws": clave_aws, "secreto": secreto}
+    return [
+        *apis_presentes(destino, prefijo=prefijo, **comun),
+        *grupos_de_logs(destino, prefijo=f"{PREFIJO_DEL_REGISTRO_DE_API}{prefijo}", **comun),
+        *alarmas_presentes(destino, prefijo=f"{prefijo}-api-", **comun),
+    ]
+
+
+def fijar_cierre_de_la_api(destino, *, id_api: str, cerrada: bool, clave_aws: str, secreto: str) -> None:
+    """`UpdateApi`, la operacion que el runbook ejecuta con el AWS CLI, y su lectura posterior."""
+    api = cliente(destino, "apigatewayv2", clave=clave_aws, secreto=secreto)
+    ruta = f"/v2/apis/{id_api}"
+    estado, _ = api.llamar(
+        servicio="apigateway", metodo="PATCH", ruta=ruta,
+        cuerpo=json.dumps({"disableExecuteApiEndpoint": cerrada}).encode("ascii"),
+        cabeceras={"content-type": "application/json"},
+    )
+    if estado != 200:
+        raise ErrorDeVerificacion(f"UpdateApi devolvio {estado}")
+    estado, datos = api.llamar(servicio="apigateway", metodo="GET", ruta=ruta)
+    try:
+        observado = json.loads(datos) if estado == 200 else {}
+    except ValueError:
+        observado = {}
+    # Floci responde con la forma de su API y AWS con la suya: `disable...` o `Disable...`.
+    valor = observado.get("disableExecuteApiEndpoint", observado.get("DisableExecuteApiEndpoint"))
+    if valor is not cerrada:
+        raise ErrorDeVerificacion(f"GetApi no confirma el cambio (estado {estado}, valor {valor!r})")
+
+
 # --- EC2 y RDS (root de datos, Task/031) -------------------------------------
 #
 # Las dos APIs usan el protocolo `query`: formulario en el cuerpo y XML en la
@@ -484,7 +519,7 @@ def grupos_de_logs(destino, *, prefijo: str, clave_aws: str, secreto: str) -> li
         carga={"logGroupNamePrefix": prefijo},
     )
     if estado != 200:
-        return []
+        raise ErrorDeVerificacion(f"DescribeLogGroups devolvio {estado}")
     return [g["logGroupName"] for g in cuerpo.get("logGroups", [])]
 
 
@@ -525,6 +560,7 @@ def solicitar_camino_critico(
     id_api: str,
     endpoint_base: str,
     ruta: str,
+    metodo: str = "GET",
     tiempo_limite: int = 120,
 ) -> tuple[int, bytes, dict[str, str], str]:
     """Peticion HTTP real a la API, resolviendo su direccion LOCAL.
@@ -561,7 +597,10 @@ def solicitar_camino_critico(
     ]
     ultimo_error: Exception | None = None
     for via, url, cabecera_host in intentos:
-        peticion = urllib.request.Request(url, method="GET")
+        peticion = urllib.request.Request(url, method=metodo)
+        if metodo != "GET":
+            peticion.data = b"{}"
+            peticion.add_header("Content-Type", "application/json")
         if cabecera_host:
             peticion.add_header("Host", cabecera_host)
         try:

@@ -228,7 +228,7 @@ pierden objeto; las cinco filas anteriores las sustituyen.)*
 | ~~Mecanismo de autenticación y estrategia CSRF~~ | **Cerrado en `Task/011`** (2026-09-01): sesión opaca en cookie `HttpOnly`, `SameSite=Lax` **+** validación de `Origin`. Ver §11 |
 | ~~Herramienta e implementación de rate limiting~~ | **Cerrada en `Task/011`**: contador de ventana fija en PostgreSQL, por IP. `Task/018` endurece; `Task/033` añade el *throttling* del borde |
 | Cabeceras de seguridad concretas y sus valores | `Task/018` |
-| ~~Lista de tipos MIME y tamaños permitidos~~ | **Base fijada en `Task/010`** (2026-08-28): `image/jpeg`, `image/png` y `image/webp`; 5 MiB y 40 millones de píxeles. **SVG excluido por seguridad** (XML con capacidad de script). La lista **definitiva** y su endurecimiento siguen siendo de `Task/018`, que restringe, no amplía |
+| ~~Lista de tipos MIME y tamaños permitidos~~ | **Base fijada en `Task/010`** (2026-08-28): `image/jpeg`, `image/png` y `image/webp`; 5 MiB (**4 MiB** desde `Task/033`, DH-033-12) y 40 millones de píxeles. **SVG excluido por seguridad** (XML con capacidad de script). La lista **definitiva** y su endurecimiento siguen siendo de `Task/018`, que restringe, no amplía |
 | ~~Proveedores de video permitidos~~ | **Cerrados en `Task/014`** (2026-09-05, **Vigente**): `youtube` y `vimeo`, *fail-closed* en el render. Detalle en [`api-contracts.md`](api-contracts.md) §14.9 |
 | Trust del rol OIDC de validación, sin políticas de recursos | Task/028 — solo federación y pruebas negativas acotadas |
 | Política IAM de la Lambda | Task/032 |

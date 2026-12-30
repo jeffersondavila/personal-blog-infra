@@ -24,11 +24,13 @@ variable "laboratorio" {
 variable "endpoints_aws" {
   type = object({
     apigatewayv2 = optional(string)
+    cloudwatch   = optional(string)
     lambda       = optional(string)
+    logs         = optional(string)
     sts          = optional(string)
   })
   default     = {}
-  description = "Endpoints locales validados; vacios en AWS. Lambda administra el permiso."
+  description = "Endpoints locales validados; vacios en AWS. Lambda administra el permiso; logs y cloudwatch, el registro y las alarmas."
 }
 
 variable "prefijo" {
@@ -71,7 +73,19 @@ variable "lambda_timeout_s" {
   }
 }
 
-variable "nombre_del_stage" {
-  type        = string
-  description = "Explicito: $default solo en el laboratorio; produccion la decide Task033."
+# Sin valor por defecto a proposito. El provider envia 0 por un limite omitido y
+# la ruta rechaza todo con 429: es mejor que falle el plan.
+variable "limites" {
+  type = object({
+    general    = object({ rafaga = number, por_segundo = number })
+    login      = object({ rafaga = number, por_segundo = number })
+    auxiliares = object({ rafaga = number, por_segundo = number })
+  })
+  nullable    = false
+  description = "Limites de peticiones aprobados (DH-033-2): general, login, y /health y /sitemap.xml por separado."
+  validation {
+    condition = alltrue([for limite in values(var.limites) :
+    try(limite.rafaga >= 1 && floor(limite.rafaga) == limite.rafaga && limite.por_segundo > 0, false)])
+    error_message = "Cada limite exige una rafaga entera de 1 o mas y un ritmo por segundo mayor que 0."
+  }
 }
