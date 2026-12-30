@@ -1,10 +1,10 @@
 # Task033 — Diseño de API Gateway
 
 **Aprobado el 2026-12-27 (America/Guatemala)**, con sus 13 decisiones y cuatro
-precisiones del usuario ([§15](#15-decisiones-aprobadas)), para implementarlo offline. El
-2026-12-29 el usuario autorizó además el despliegue, con las
-[condiciones de §12](#12-condiciones-y-orden-del-despliegue). Ninguna de las dos cosas aprueba
-`Task/033-Desplegar-API-Gateway`.
+precisiones del usuario ([§15](#15-decisiones-aprobadas)). **Desplegado y validado en AWS el
+2026-12-29**, con las [condiciones de §12](#12-condiciones-y-orden-del-despliegue); la API quedó
+cerrada ([resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws)). Nada de
+esto aprueba `Task/033-Desplegar-API-Gateway`.
 
 ## 1. Resumen
 
@@ -144,8 +144,9 @@ fallando.
 La alarma de conexiones de RDS no ayuda todavía: salta por encima de 100 y el máximo real es 79.
 Su calibración también es de Task040.
 
-Al activar el registro, AWS crea por su cuenta la política `AWSLogDeliveryWrite20150319` en
-CloudWatch Logs. Terraform no la administra; el runbook la anota.
+Al crear la API y activar su registro, AWS crea por su cuenta el rol vinculado al servicio
+`AWSServiceRoleForAPIGateway` y una política de escritura en el propio grupo de registro. Terraform
+no los administra; el runbook los anota.
 
 ### 6.1 Aviso por correo, requisito de Task034
 
@@ -194,9 +195,9 @@ existían. Aparte, 68 unitarias y de contrato.
 | f. Un CDN delante | 2 | Correcto |
 | g. Un CDN delante y la entrada directa abierta | 2 | La dirección se puede falsificar |
 
-`BLOG_TRUSTED_PROXY_HOP_COUNT` ya vale 0 por defecto, también en la Lambda desplegada. Su
-próxima actualización lo fijará de forma explícita. La comprobación en AWS, con 11 accesos
-fallidos que rotan una cabecera falsificada, necesita las tablas de Task036.
+`BLOG_TRUSTED_PROXY_HOP_COUNT` vale 0 por defecto. Desde el 2026-12-29 la Lambda desplegada lo fija
+de forma explícita. La comprobación en AWS, con 11 accesos fallidos que rotan una cabecera
+falsificada, necesita las tablas de Task036.
 
 Las siete pruebas nuevas se conservan en el backend, en
 `tests/integration/test_acceso_detras_de_api_gateway.py`.
@@ -306,7 +307,7 @@ el aviso por correo, necesitarán su propia fase en la tarea que los haga.
 
 ## 12. Condiciones y orden del despliegue
 
-Autorizado el 2026-12-29 (DH-033-14 y DH-033-15). Las condiciones exactas de cada plan y de cada
+Autorizado y hecho el 2026-12-29 (DH-033-14 y DH-033-15). Las condiciones exactas de cada plan y de cada
 apply están en el [runbook §1](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada).
 
 Hasta ese día se exigían versiones oficiales corregidas de Terraform, del provider y de Pillow, y una
@@ -333,7 +334,7 @@ fecha, antes hay que decidir la continuidad de la cuenta.
 | --- | --- | --- |
 | Abuso, gasto o error grave | `aws apigatewayv2 update-api --api-id <id> --disable-execute-api-endpoint` | La API deja de responder. No toca la Lambda ni los datos, y no necesita Terraform ni el gate |
 | Reabrir | El mismo comando con `--no-disable-execute-api-endpoint` | Vuelve a lo que declara Terraform |
-| Retirar la API | `destroy` solo de `terraform-api`, con el plan revisado y el registro exportado antes | La Lambda queda privada, como hoy |
+| Retirar la API | `destroy` solo de `terraform-api`, con el plan revisado y el registro exportado antes | La Lambda queda privada, como antes de Task033 |
 | Falla la Lambda actualizada | Cerrar la API y corregir con un ZIP nuevo | Se vuelve a un ZIP anterior solo si ese día tiene cero hallazgos. El de Task032 lleva Pillow 13.0.0 y no los tendría: la excepción de §11 no lo cubre |
 
 Cada acción exige la orden del usuario en ese momento. El cierre de emergencia no pasa por el
@@ -346,7 +347,8 @@ Cerrar, comprobar y reabrir necesita solo `apigateway:PATCH` y `apigateway:GET` 
 
 La columna izquierda se comprobó el 2026-12-28 con Floci 2.3.0
 ([resultados](../task-reports/TASK-033-report.md#5-floci)). La derecha sale del código fuente de esa
-versión.
+versión, y se comprobó en AWS el 2026-12-29 salvo la dirección del cliente y el costo
+([resultados](../task-reports/TASK-033-report.md#143-la-api)).
 
 | Se puede ensayar en Floci | Solo se demuestra en AWS |
 | --- | --- |
@@ -403,14 +405,15 @@ S-09 y sus aceptaciones no cambian. Aceptar el riesgo no corrige los hallazgos: 
 - **Si AWS cobra las peticiones que rechaza.** Su guía decía que no hasta enero de 2022, cuando
   retiró esa página. No se encontró una declaración vigente. Si las cobrara, un ataque de 100
   peticiones por segundo costaría unos USD 8.6 al día aunque no llegara a la Lambda.
-- Si el límite general cuenta también las peticiones de las rutas con límite propio. En el caso
-  más desfavorable, la API atiende 13 por segundo en total.
-- El código 5xx exacto cuando la Lambda agota su concurrencia.
-- Si una dirección de login escrita con caracteres codificados entra por la ruta general y
-  esquiva el límite del login. D-09 se aplica igual, como demuestran las pruebas de §7.
+- El código 5xx exacto cuando la Lambda agota su concurrencia. En la validación llegó a 20
+  ejecuciones simultáneas y no rechazó ninguna.
 
-Las tres últimas se comprobarán en la validación en AWS, con los comandos del
-[runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws).
+**Resuelto en AWS el 2026-12-29:**
+
+- El límite general no cuenta las peticiones de las rutas con límite propio. La API puede atender 13
+  por segundo en total: 10 del general y 1 de cada una de las otras tres.
+- Una dirección de login escrita con caracteres codificados entra por la ruta del login y gasta su
+  límite.
 
 ## 17. Fuentes
 

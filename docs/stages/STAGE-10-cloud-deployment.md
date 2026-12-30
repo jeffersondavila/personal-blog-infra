@@ -69,9 +69,12 @@ API Gateway el 2026-12-27 y la implementación está probada sin AWS.
 **2026-12-29 — Despliegue de Task033 autorizado con condiciones.** El usuario aceptó desplegar con los
 hallazgos conocidos de Pillow, Terraform y el provider, que quedan como
 [deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033).
+
+**2026-12-29 — Task033 Lista para validación.** La Lambda quedó actualizada y la API, creada, validada y
+**cerrada**. El costo real se lee el 2026-12-31.
 [Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
 [Diseño](../architecture/task033-api-gateway-design.md) ·
-[Reporte](../task-reports/TASK-033-report.md).
+[Resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws).
 
 ## Objetivo
 

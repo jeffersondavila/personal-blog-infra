@@ -1,5 +1,16 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-29 (America/Guatemala) — Task033 Lista para validación: desplegada, validada y cerrada.**
+La Lambda ejecuta el ZIP nuevo y la API existe en AWS con sus once recursos. Se validó
+durante cinco minutos y **quedó cerrada**, a la espera del aviso por correo de Task034.
+Doce de los trece criterios están cumplidos. El costo real se lee el 2026-12-31 y no
+bloquea la aprobación. Se desplegó con 13 hallazgos conocidos y **sin corregir**, que son
+[deuda](#deuda-de-seguridad-de-task033) con vencimiento. Avance sin cambios: **32/41**,
+ETAPA 10 **3/7**; **1 Lista para validación y 8 Pendientes**.
+[Reporte](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws) ·
+[Runbook](../runbooks/task033-api-gateway.md) ·
+[Ficha](../tasks/TASK-033-deploy-api-gateway.md).
+
 **2026-12-29 (America/Guatemala) — Task033 En progreso, despliegue autorizado.**
 El usuario aceptó desplegar la API con los hallazgos conocidos de Pillow, Terraform y
 el provider de AWS, sin esperar versiones corregidas. Autorizó los dos planes y sus
@@ -59,8 +70,8 @@ S-09 conserva los 14 HIGH locales bajo mantenimiento posterior.
 
 ## Deuda de seguridad de Task033
 
-El 2026-12-29 el usuario aceptó el riesgo de estos 13 hallazgos para desplegar la API.
-Siguen sin corregir.
+El 2026-12-29 el usuario aceptó el riesgo de estos 13 hallazgos para desplegar la API, y se
+desplegó ese día. Siguen sin corregir.
 
 | Hallazgos | Riesgo | Responsable | Vence después del (UTC) | Corrección |
 | --- | --- | --- | --- | --- |
@@ -957,7 +968,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **En progreso**. Diseño **aprobado el 2026-12-27**, fase offline terminada el 2026-12-28 y despliegue **autorizado con condiciones el 2026-12-29**. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) · [Reporte](../task-reports/TASK-033-report.md) |
+| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **Lista para validación** desde el 2026-12-29. Diseño aprobado el 2026-12-27; Lambda actualizada y API creada, validada y **cerrada** el 2026-12-29. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) · [Reporte](../task-reports/TASK-033-report.md) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 3/7 aprobadas (≈ 43 %)** tras `Task/032`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
@@ -3447,8 +3458,8 @@ Distribución por estado:
 | Estado | Tareas |
 | --- | --- |
 | Pendiente | **8** — Task/034–Task/041 |
-| En progreso | **1** — Task/033, despliegue autorizado con condiciones |
-| Lista para validación | **0** |
+| En progreso | **0** |
+| Lista para validación | **1** — Task/033, desplegada y con la API cerrada |
 | **Aprobada** | **32** |
 | Bloqueada | 0 |
 | Descartada | 0 |
@@ -3510,7 +3521,7 @@ Distribución por estado:
 | R-43 | **El bloqueo de cuenta puede dejar fuera al único administrador.** Cinco fallos consecutivos bloquean la cuenta quince minutos, y durante ese tiempo la API responde **exactamente igual** que ante unas credenciales inválidas —decisión deliberada, porque distinguirlo permitiría averiguar que ese correo existe—. El propietario que se equivoque cinco veces verá «credenciales inválidas» sin saber por qué. | Medio | El bloqueo es **temporal y no se alarga**: un intento durante el bloqueo no desplaza `locked_until`, así que nadie puede mantenerlo indefinidamente. Umbral y duración son configurables. El motivo real queda en la auditoría (`authentication.account_locked`) y en el log, que es donde el operador puede consultarlo. | `Task/018` (endurecimiento) · `Task/022` (validación local *production-like*) | **Abierto** |
 | R-44 | **Las tablas de estado de autenticación crecen de forma monótona.** **Ninguna** tiene purga productiva: no hay procesos residentes, porque el backend debe funcionar igual en Lambda (software-architecture.md §6). (a) **`login_rate_limits`** —**la fuente de crecimiento potencialmente mayor**— escribe una fila por dirección IP observada, así que con tráfico hostil sostenido acumula filas indefinidamente. (b) **`administrator_sessions`** escribe una fila por **inicio de sesión con éxito**, y las caducadas o revocadas **no desaparecen**: `RepositorioSqlDeSesiones` solo crea, busca la vigente y revoca. | Bajo | El volumen es despreciable en un blog personal —una dirección por fila en (a); con un único administrador, la tasa de (b) es pequeña— y ninguna de las dos tablas alimenta un listado. La purga es una sentencia periódica sobre filas caducadas o revocadas; corresponde a operación, no a la aplicación. | `Task/018` o `Task/029` (operación) | **Abierto** |
 | R-45 | **La imagen de despliegue incorpora una dependencia binaria nueva.** `argon2-cffi` no es Python puro: necesita una rueda compilada para el destino Linux/Lambda. Un empaquetado en una plataforma equivocada produciría un artefacto que **no arranca en producción**, y el fallo aparecería en el despliegue, no en el desarrollo. | Medio | Verificado en `Task/011` que **existe rueda `manylinux_2_17_x86_64`** para Python 3.12 —`argon2_cffi_bindings-…-cp36-abi3-manylinux…whl`, 86 KB, `abi3`, por tanto independiente de la versión concreta de CPython—, descargándola explícitamente con `--platform`. **La imagen no se reconstruyó** en esta tarea. | Comprobación del usuario · `Task/024` y `Task/032` al empaquetar | **Abierto** |
-| R-46 | **La confianza en proxies no está fijada para ningún despliegue real.** `BLOG_TRUSTED_PROXY_HOP_COUNT` vale `0` por defecto, lo que **ignora `X-Forwarded-For`** y usa la dirección del par TCP. Detrás de Traefik o de API Gateway esa dirección es la del proxy, así que **todo el tráfico caería en una única partición** del límite de tasa y la auditoría registraría siempre la misma IP. | Medio | El valor por defecto es el **seguro**: creerse la cabecera sin proxy de confianza permitiría falsificar una dirección por intento y anular el límite. El mecanismo existe y está probado en ambos sentidos; lo que falta es **decidir el número de saltos** de cada despliegue. *(Precisión de `Task/033`, 2026-12-27: con API Gateway y Mangum el backend recibe la dirección del cliente, no la de un proxy. Aprobados **0 saltos**, demostrados con pruebas: [diseño §7](../architecture/task033-api-gateway-design.md#7-r-46--saltos-de-proxy-de-confianza). Falta fijarlos en la Lambda desplegada y comprobarlo en AWS, que necesita las tablas de `Task/036`.)* | Runbook del entorno local · `Task/033` (API Gateway) | **Abierto** |
+| R-46 | **La confianza en proxies no está fijada para ningún despliegue real.** `BLOG_TRUSTED_PROXY_HOP_COUNT` vale `0` por defecto, lo que **ignora `X-Forwarded-For`** y usa la dirección del par TCP. Detrás de Traefik o de API Gateway esa dirección es la del proxy, así que **todo el tráfico caería en una única partición** del límite de tasa y la auditoría registraría siempre la misma IP. | Medio | El valor por defecto es el **seguro**: creerse la cabecera sin proxy de confianza permitiría falsificar una dirección por intento y anular el límite. El mecanismo existe y está probado en ambos sentidos; lo que falta es **decidir el número de saltos** de cada despliegue. *(Precisión de `Task/033`, 2026-12-27: con API Gateway y Mangum el backend recibe la dirección del cliente, no la de un proxy. Aprobados **0 saltos**, demostrados con pruebas: [diseño §7](../architecture/task033-api-gateway-design.md#7-r-46--saltos-de-proxy-de-confianza). Desde el 2026-12-29 la Lambda desplegada los fija. Falta comprobarlo en AWS con accesos fallidos, que necesita las tablas de `Task/036`.)* | Runbook del entorno local · `Task/033` (API Gateway) | **Abierto** |
 
 ---
 
@@ -3573,7 +3584,7 @@ operativo. La formulación original se conserva abajo como historia.
 | **R-36** | Redacción del log cerrada en el plano local por `Task/017`; quedaba el endurecimiento | Cabeceras `Authorization`, `Cookie` y `Set-Cookie` completas, contraseña **y usuario** de una URL autenticada, y claves con guion o guion bajo | Señuelos en mensaje, contexto y **cadena de excepciones**, en `json` y `text`; idempotencia comprobada; el diagnóstico y el `request_id` sobreviven | **Cerrado en el plano local.** Sigue abierto solo para la telemetría **exportada**, que es **O-09** | `Task/029`, `Task/040` |
 | **R-43** | Bloqueo temporal puede dejar fuera al único administrador | **No se reescribió nada.** Se auditó y se registró la evidencia existente | 14 pruebas unitarias y 11 de integración: umbral, el bloqueo **no se alarga** con fallos durante el bloqueo, vencimiento, concurrencia y respuesta **indistinguible** de credenciales inválidas | **Abierto.** Es una propiedad asumida del diseño, no un defecto | Recuperación operativa; `Task/029` |
 | **R-44** | Tablas de estado de autenticación que crecen sin purga | **No se introdujo ningún proceso residente**, por decisión: contradiría el destino Lambda | Búsqueda dirigida: no hay *scheduler*, ni tarea de fondo, ni `cron` en el backend | **Abierto y diferido a propósito** | `Task/029` (operación) |
-| **R-46** | Confianza en proxies sin fijar para ningún despliegue | El Compose local fija `BLOG_TRUSTED_PROXY_HOP_COUNT=0`, el valor **fail-closed** | Pruebas de `Task/011` en ambos sentidos: cabecera falsificada **no** evade el límite; con proxy declarado **sí** se atiende | **Abierto.** Lo que falta es decidir los saltos de cada despliegue real. Aprobados **0** para API Gateway el 2026-12-27; falta fijarlos en la Lambda desplegada y comprobarlo en AWS | `Task/033` |
+| **R-46** | Confianza en proxies sin fijar para ningún despliegue | El Compose local fija `BLOG_TRUSTED_PROXY_HOP_COUNT=0`, el valor **fail-closed** | Pruebas de `Task/011` en ambos sentidos: cabecera falsificada **no** evade el límite; con proxy declarado **sí** se atiende | **Abierto.** Lo que falta es decidir los saltos de cada despliegue real. Aprobados **0** para API Gateway el 2026-12-27 y fijados en la Lambda desplegada el 2026-12-29; falta comprobarlo en AWS con las tablas de `Task/036` | `Task/033` |
 
 **Riesgos nuevos que `Task/018` descubre**, y que **no existían antes de la tarea**:
 
@@ -3770,7 +3781,7 @@ existentes con controles explícitos:
 | `Task/030-Desplegar-Amazon-S3` | 10 | infra, backend (DEF-030-1) | **Aprobada** (2026-09-29) |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
 | `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | **Aprobada** (2026-12-27) |
-| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | En progreso — despliegue autorizado con condiciones |
+| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | Lista para validación (2026-12-29) |
 | `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |
 | `Task/036-Publicar-Primer-Contenido` | 10 | backend, frontend (+ infra si **D-24**/**R-44** lo requieren) | Pendiente |

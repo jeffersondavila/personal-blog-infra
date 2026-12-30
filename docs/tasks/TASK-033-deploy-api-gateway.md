@@ -5,7 +5,7 @@
 | **Identificador / rama** | `Task/033-Desplegar-API-Gateway` |
 | **Nombre** | Entrada HTTP pública del backend con API Gateway |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | En progreso. Fases 1 y 2 terminadas sin AWS. Fase 3, el despliegue, autorizada el 2026-12-29 con condiciones |
+| **Estado** | Lista para validación desde el 2026-12-29. Las tres fases están terminadas. La API existe en AWS, validada y **cerrada** |
 | **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
@@ -42,7 +42,8 @@ corregidas de Terraform, del provider de AWS y de Pillow, y una autorización ex
 
 El **2026-12-29** el usuario aceptó desplegar con los hallazgos conocidos de esas tres versiones y
 autorizó los dos planes y sus applies, si se cumplen unas condiciones exactas
-([diseño §15.1](../architecture/task033-api-gateway-design.md#151-decisiones-del-2026-12-29)).
+([diseño §15.1](../architecture/task033-api-gateway-design.md#151-decisiones-del-2026-12-29)). Se
+cumplieron y se aplicaron ese día.
 
 ## 3. Dentro del alcance
 
@@ -65,8 +66,9 @@ autorizó los dos planes y sus applies, si se cumplen unas condiciones exactas
 
 - [x] **H-033-9 — Excepción del gate** para 13 hallazgos conocidos, con sus pruebas y su registro como
   deuda.
-- [ ] **H-033-6 — Despliegue** de la Lambda actualizada y después de la API.
-- [ ] **H-033-7 — Validación en AWS y cierre técnico.**
+- [x] **H-033-6 — Despliegue** de la Lambda actualizada y después de la API.
+- [x] **H-033-7 — Validación en AWS y cierre técnico.** La API quedó cerrada
+  ([reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws)).
 
 ## 4. Fuera del alcance
 
@@ -223,8 +225,9 @@ comandos de despliegue, validación y reversión están en el
 - Fase 1: el diseño y los resultados de §15.
 - Fase 2: el [reporte](../task-reports/TASK-033-report.md). Los scripts y las salidas completas están
   en la carpeta ignorada `tmp/task033/`.
-- Fase 3: lo que solo se comprueba en AWS, en el
-  [reporte §6](../task-reports/TASK-033-report.md#6-lo-que-solo-se-podrá-comprobar-en-aws).
+- Fase 3: planes, hashes y comprobaciones en AWS, en el
+  [reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws). Los planes, el
+  state y las salidas completas están en la carpeta privada del runbook, fuera de Git.
 
 ## 11. Riesgos
 
@@ -233,7 +236,7 @@ comandos de despliegue, validación y reversión están en el
 | 1 | Abuso de la API que consume el presupuesto | Alto | Límites de peticiones, alarma de ritmo y cierre por comando. La API queda cerrada desde la validación hasta que Task034 tenga el aviso por correo |
 | 2 | Se despliega con 13 hallazgos conocidos sin corregir | Medio. Ninguno se alcanza desde la API ([reporte §13](../task-reports/TASK-033-report.md#13-deuda-de-seguridad-aceptada)) | Excepción exacta y con vencimiento. Revisión el 2027-01-02 para Pillow y el 2027-01-15 para el resto |
 | 3 | El plan gratuito termina el 2027-03-15 (**R-47**) | Cierre de la cuenta | Decidir la continuidad antes de desplegar cerca de esa fecha |
-| 4 | Producción sin tablas hasta Task036 | Solo `/health` responde 200. Task034 verá errores 500 | Validar con `/health` y con `/ready` por invocación directa |
+| 4 | Producción sin tablas hasta Task036 | Solo `/health` responde 200. Task034 verá errores 500 | Comprobado en AWS con `/health` y con `/ready` por invocación directa |
 | 5 | El laboratorio no aplica límites ni genera el registro | Falsa confianza | Marcarlo como evidencia solo de AWS en la matriz de paridad |
 | 6 | Un atacante agota el cupo del login | El propietario no puede entrar mientras dure | Límite separado del de las lecturas. Riesgo ya existente con el bloqueo de cuenta (**R-43**) |
 
@@ -287,6 +290,18 @@ Además de los documentos de §13:
 
 ## 15. Resultado de pruebas
 
+**Fase 3, 2026-12-29, en AWS.** Detalle en el
+[reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws).
+
+| Prueba | Resultado |
+| --- | --- |
+| Actualización de la Lambda | 0 altas, 1 cambio, 0 bajas. Segundo plan sin cambios |
+| Creación de la API | 11 altas, 0 cambios, 0 bajas. Segundo plan sin cambios |
+| Gate | Aprobado antes y después de cada plan, sin hallazgos fuera de la excepción |
+| Rutas, TLS, límites, permiso, registro y alarma de 5xx | Como en el diseño |
+| Cierre y reapertura | 404 cerrada y 200 abierta. **Quedó cerrada** |
+| Costo real | En seguimiento, el 2026-12-31 |
+
 **Fase 2, 2026-12-28, y excepción del gate, 2026-12-29.** Pasan todas las pruebas. Las cifras, los fallos iniciales y las
 comprobaciones con defectos introducidos están en el
 [reporte](../task-reports/TASK-033-report.md).
@@ -332,14 +347,12 @@ Los de la fase 2 están en el
 
 ## 17. Pasos de validación para el usuario
 
-La aprobación del diseño autorizó la fase 2. No autoriza el despliegue ni equivale a aprobar la
-tarea. Para validar esta fase:
-
-1. Leer el [reporte](../task-reports/TASK-033-report.md) y, en el
-   [runbook §7](../runbooks/task033-api-gateway.md#7-cerrar-la-api-comprobarlo-y-reabrirla), los
-   comandos para cerrar la API.
-2. Revisar los commits de la rama en los tres repositorios.
-3. Repetir los comandos de §9.
+1. Leer el [reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws) y la
+   tabla de criterios de su [§10.2](../task-reports/TASK-033-report.md#102-criterios-de-aceptación).
+2. Comprobar que la API sigue cerrada, con el
+   [runbook §7](../runbooks/task033-api-gateway.md#7-cerrar-la-api-comprobarlo-y-reabrirla): el bloque
+   de consola nueva y el de «Comprobar que quedó cerrada». Los dos solo leen.
+3. Revisar los commits de la rama en los tres repositorios. Repetir, si se quiere, los comandos de §9.
 4. En el entorno local, con las imágenes del backend y del frontend construidas desde estas ramas,
    subir una imagen de más de 4 MiB desde el panel y comprobar el aviso. Los contenedores se
    actualizan con `docker compose up -d --no-deps backend frontend`: sin `--no-deps`, Compose intenta
@@ -351,7 +364,10 @@ tarea. Para validar esta fase:
   el 2027-01-31. Riesgo, responsable y corrección en
   [STATUS](../project-management/STATUS.md#deuda-de-seguridad-de-task033). Se corrigen en ramas de
   mantenimiento, con este [procedimiento](../runbooks/adoptar-versiones-corregidas.md).
-- El costo real (criterio 13), a los dos días del despliegue.
+- **El costo real (criterio 13)**: el 2026-12-31, antes de las 18:00 de Guatemala
+  ([reporte §14.5](../task-reports/TASK-033-report.md#145-qué-queda-por-medir)).
+- La prueba de R-46 en AWS con accesos fallidos reales: Task036, cuando existan las tablas.
+- Mientras la API esté cerrada, `terraform-api` no se aplica: su plan propone reabrirla.
 - El aviso por correo que exige Task034, con su propuesta y su costo en el
   [diseño §6.1](../architecture/task033-api-gateway-design.md#61-aviso-por-correo-requisito-de-task034).
 - El [runbook de retirada](../runbooks/deployment-destroy.md) conserva instrucciones de cuando el

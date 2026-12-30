@@ -1,10 +1,10 @@
 # TASK-033 — Reporte de API Gateway
 
-**2026-12-29 (America/Guatemala). Task033 sigue En progreso.** El diseño está aprobado y la
-implementación offline, terminada y revisada: 8 de los 13 criterios están cumplidos y 5 dependen de
-AWS ([§10](#10-revisión-final)). El usuario autorizó el despliegue con 13 hallazgos conocidos y con
-condiciones exactas ([§12](#12-decisiones-del-2026-12-29-y-excepción-del-gate)). **Todavía no se ha
-desplegado nada.**
+**2026-12-29 (America/Guatemala). Task033 está Lista para validación.** La Lambda quedó actualizada y la
+API, creada y validada en AWS. **La API está cerrada** ([§14](#14-despliegue-y-validación-en-aws)). Están
+cumplidos 12 de los 13 criterios; el 13, el costo real, queda en seguimiento y no bloquea la aprobación
+([§10.2](#102-criterios-de-aceptación)). Se desplegó con 13 hallazgos conocidos y sin corregir, que el
+usuario aceptó con vencimiento ([§13](#13-deuda-de-seguridad-aceptada)).
 
 [Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
 [Diseño y decisiones](../architecture/task033-api-gateway-design.md) ·
@@ -20,6 +20,7 @@ desplegado nada.**
 | infra | Un comando de solo lectura compara con AWS el contrato en el que confía el gate |
 | infra | Runbook de despliegue, validación y reversión |
 | infra | Procedimiento para adoptar las versiones corregidas que exige el gate, y un comando local que avisa cuando salen |
+| AWS | La Lambda ejecuta el ZIP nuevo y existe la API `blog-prod-api`, cerrada ([§14](#14-despliegue-y-validación-en-aws)) |
 | infra | [WORKFLOW §3.1](../project-management/WORKFLOW.md#31-limpieza-de-temporales): cada tarea limpia sus temporales al cerrarse |
 | backend | Imágenes de 4 MiB como máximo. Pruebas de R-46 y del login codificado |
 | frontend | El panel avisa antes de enviar una imagen mayor de 4 MiB y explica qué hacer |
@@ -93,7 +94,7 @@ bloqueaba. **El del 2026-12-29 usó los informes reales y la excepción**, y lle
   verdad y sin AWS, y el del costo, con respuestas simuladas.
 - El ZIP se construyó dos veces con el mismo resultado (`b3f16353…`). Los informes trajeron los 13
   hallazgos de la excepción, y el gate los imprimió y pasó antes y después de cada plan.
-- La Lambda pasó del ZIP desplegado hoy al de esta rama: 0 altas, 1 cambio, 0 bajas.
+- La Lambda pasó del ZIP de Task032 al de esta rama: 0 altas, 1 cambio, 0 bajas.
 - La API se creó con 11 altas y se retiró con 11 bajas, sin tocar la Lambda.
 - Cerrada, la API devuelve `true` al leer su estado y 404 al visitante. Reabierta, `false` y 200.
 - Con un byte de más en el plan, o con menos minutos de sesión de los pedidos, las dos comprobaciones
@@ -127,25 +128,24 @@ Aparte, en otra sesión:
 - **Retirada con `destruir`,** el comando de los runbooks. Falló, se corrigió y terminó con los
   cuatro roots vacíos (§8).
 
-## 6. Lo que solo se podrá comprobar en AWS
+## 6. Lo que solo se podía comprobar en AWS
 
-| Comprobación | Por qué no sirve Floci |
-| --- | --- |
-| Los límites de peticiones devuelven 429 | Los guarda y no los aplica |
-| El registro de acceso contiene solo los campos aprobados | No lo genera |
-| Las alarmas cambian de estado | No las evalúa |
-| El permiso limita la llamada a esta API y a su stage | No comprueba permisos al invocar |
-| El permiso IAM mínimo para cerrar la API es suficiente y no excesivo | No evalúa IAM |
-| La dirección del visitante llega a D-09 | Siempre presenta `127.0.0.1` |
-| HTTPS, versión de TLS y latencias | Sirve HTTP local |
-| Código que da la API cerrada | En Floci es 404. AWS no lo documenta |
-| Costo real | No factura |
+Resultado de cada una en [§14.3](#143-la-api).
+
+| Comprobación | Por qué no sirve Floci | ¿Comprobada? |
+| --- | --- | --- |
+| Los límites de peticiones devuelven 429 | Los guarda y no los aplica | Sí |
+| El registro de acceso contiene solo los campos aprobados | No lo genera | Sí |
+| Las alarmas cambian de estado | No las evalúa | Sí, la de 5xx |
+| El permiso limita la llamada a esta API y a su stage | No comprueba permisos al invocar | Leído de AWS. No se probó con otra API |
+| El permiso IAM mínimo para cerrar la API es suficiente y no excesivo | No evalúa IAM | Sí, con el simulador de IAM |
+| HTTPS, versión de TLS y latencias | Sirve HTTP local | Sí |
+| Código que da la API cerrada | En Floci es 404. AWS no lo documenta | Sí: 404 |
+| La dirección del visitante llega a D-09 | Siempre presenta `127.0.0.1` | Pendiente de Task036: necesita sus tablas |
+| Costo real | No factura | En seguimiento ([§14.5](#145-qué-queda-por-medir)) |
 
 Los motivos salen del código fuente de Floci 2.3.0, revisado al preparar el
 [diseño](../architecture/task033-api-gateway-design.md#14-qué-puede-demostrar-el-laboratorio).
-
-Con la base de producción aún sin tablas, el login, el perfil y el sitemap responderán 500 hasta
-Task036. La prueba de R-46 en AWS también espera a esas tablas.
 
 ## 7. Pasos de CI reproducidos en local
 
@@ -205,8 +205,9 @@ nuevos de backend y frontend tampoco contienen secretos.
 
 - La fase 2 se hizo con commits locales. Las ramas se publicaron el 2026-12-28, con autorización del
   usuario, sin pull request ni merge.
-- Sin plan, apply ni llamadas a la cuenta de AWS. Los planes se hicieron contra Floci, con una
-  cuenta ficticia y con el tráfico hacia fuera cortado.
+- Hasta el 2026-12-29, sin plan, apply ni llamadas a la cuenta de AWS. Los planes se hicieron contra
+  Floci, con una cuenta ficticia y con el tráfico hacia fuera cortado. Ese día solo se aplicaron los dos
+  planes que autorizó el usuario. CloudTrail lo confirma ([§14.1](#141-qué-se-aplicó)).
 - S-09, sus aceptaciones y Pillow no cambian. Las exigencias anteriores del gate, tampoco, salvo la
   excepción que decidió el usuario (§12).
 - `.env` no se leyó ni se modificó.
@@ -216,7 +217,8 @@ nuevos de backend y frontend tampoco contienen secretos.
 ## 10. Revisión final
 
 El 2026-12-28 se revisaron otra vez los cambios de las tres ramas, con sus pruebas y documentos. Nada
-contradice el diseño aprobado. La tabla de §10.2 se actualizó el 2026-12-29. El backend y el frontend no necesitaron cambios.
+contradice el diseño aprobado. El backend y el frontend no necesitaron cambios. La tabla de §10.2 es del
+2026-12-29, después del despliegue.
 
 ### 10.1 Qué se corrigió
 
@@ -243,19 +245,19 @@ contradice el diseño aprobado. La tabla de §10.2 se actualizó el 2026-12-29. 
 | 2 | El módulo crea exactamente lo aprobado y rechaza límites omitidos o iguales a 0 | **Cumplido** | 20 pruebas. Detectan 10 de 10 defectos introducidos (§2) |
 | 3 | El laboratorio completa el ciclo sin restos | **Cumplido** | Ciclo desde cero con código 0 y 70 recursos retirados (§5) |
 | 4 | El gate bloquea cada desviación y los hallazgos que no estén en la excepción, aunque S-09 los acepte | **Cumplido** | 89 pruebas. Detectan 105 de 105 condiciones anuladas y 49 de 49 defectos en la excepción (§2, §12.1) |
-| 5 | El runbook cubre despliegue, validación y reversión con comandos exactos | **Cumplido** | Sus 28 bloques se han ejecutado sin AWS (§4) |
+| 5 | El runbook cubre despliegue, validación y reversión con comandos exactos | **Cumplido** | Sus 28 bloques se ejecutaron sin AWS (§4) y 26, también en AWS ([runbook §10](../runbooks/task033-api-gateway.md#10-qué-se-ha-probado-y-dónde)) |
 | 6 | La matriz de paridad separa lo ensayado en Floci de lo que solo demuestra AWS | **Cumplido** | [Paridad §7](../architecture/aws-local-parity.md#72-evidencia-de-task033--frontera-de-la-api) |
 | 7 | Un login codificado sigue sujeto a D-09 | **Cumplido** | `test_acceso_detras_de_api_gateway.py`, en el backend |
-| 8 | Se admiten 4 MiB exactos y un byte más se rechaza con un mensaje claro | **Cumplido** | `test_api_admin_medios.py` en el backend y `formularios.test.tsx` en el panel |
-| 9 | El gate termina con cero hallazgos fuera de la excepción aprobada antes de cada plan | **Pendiente de AWS** | Con los informes reales ya pasa, antes y después de cada plan de Floci (§4) |
-| 10 | `/health` responde por HTTPS y las rutas cerradas no ejecutan la Lambda | **Pendiente de AWS** | Pasos en el [runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws) |
-| 11 | El límite actúa y el registro contiene solo los campos aprobados | **Pendiente de AWS** | Runbook §6. Floci no hace ninguna de las dos cosas |
-| 12 | El cierre y la reapertura se demuestran en AWS | **Pendiente de AWS** | Runbook §7. En Floci ya funcionan |
-| 13 | El costo observado se compara con el estimado | **Seguimiento** | A los dos días del despliegue ([runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws)). No bloquea la aprobación |
+| 8 | Se admiten 4 MiB exactos y un byte más se rechaza con un mensaje claro | **Cumplido** | `test_api_admin_medios.py` en el backend y `formularios.test.tsx` en el panel. En AWS, 4 MiB exactos llegan al backend (§14.3) |
+| 9 | El gate termina con cero hallazgos fuera de la excepción aprobada antes de cada plan | **Cumplido** | Pasó antes y después de los dos planes, con los 13 hallazgos de la excepción y ninguno más (§14.1) |
+| 10 | `/health` responde por HTTPS y las rutas cerradas no ejecutan la Lambda | **Cumplido** | 200 con TLS 1.2 y 1.3. Las cinco cerradas dan 404 sin llegar al backend (§14.3) |
+| 11 | El límite actúa y el registro contiene solo los campos aprobados | **Cumplido** | 15 de 20 peticiones simultáneas recibieron 429. 163 líneas de registro, con los 13 campos y ninguna dirección IP (§14.3) |
+| 12 | El cierre y la reapertura se demuestran en AWS | **Cumplido** | Cerrada, reabierta y cerrada otra vez. Al final, 72 de 72 peticiones recibieron 404 (§14.3) |
+| 13 | El costo observado se compara con el estimado | **Seguimiento** | El 2026-12-31 (§14.5). No bloquea la aprobación ni se da por cumplido |
 
-Ninguno está incompleto por trabajo que se pueda hacer sin AWS.
+El 13 solo puede cerrarse cuando AWS facture.
 
-### 10.3 Qué falta para desplegar
+### 10.3 Versiones corregidas que faltaban el 2026-12-28
 
 Consulta del 2026-12-28 en PyPI, HashiCorp y GitHub:
 
@@ -266,12 +268,11 @@ Consulta del 2026-12-28 en PyPI, HashiCorp y GitHub:
 | Provider de AWS | 6.72.0 | 6.75.0, con 6 HIGH | Go 1.27.5 y `x/net` 0.64.0 |
 
 `python -B scripts/security/versiones_corregidas.py` repite la consulta. Los pasos para adoptar cada
-una están en el [procedimiento](../runbooks/adoptar-versiones-corregidas.md). Después, cada plan y cada
-apply necesitan la autorización expresa del usuario.
+una están en el [procedimiento](../runbooks/adoptar-versiones-corregidas.md).
 
-> **2026-12-29.** El usuario decidió desplegar sin esperar estas versiones
-> ([§12](#12-decisiones-del-2026-12-29-y-excepción-del-gate)). Siguen pendientes, como
-> [deuda](#13-deuda-de-seguridad-aceptada).
+El 2026-12-29 el usuario decidió desplegar sin esperarlas
+([§12](#12-decisiones-del-2026-12-29-y-excepción-del-gate)). Siguen pendientes, como
+[deuda](#13-deuda-de-seguridad-aceptada).
 
 ## 11. Limpieza de temporales
 
@@ -355,3 +356,91 @@ y Mako 1.4.1 (CVE-2026-102991). Este último solo afecta a Windows, la aplicaci�
 Terraform y el provider son herramientas del operador y de CI: no se despliegan ni atienden conexiones. Al
 vencer, el gate bloquea cualquier despliegue nuevo, pero la Lambda desplegada sigue con Pillow 13.0.0 hasta
 que se sustituya.
+
+## 14. Despliegue y validación en AWS
+
+**2026-12-29 (America/Guatemala), 2026-12-30 en UTC.** Se actualizó la Lambda y después se creó la API, con
+las condiciones del [runbook §1](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada). La API estuvo
+abierta cinco minutos, se validó y **quedó cerrada**.
+
+### 14.1 Qué se aplicó
+
+| | Lambda | API |
+| --- | --- | --- |
+| Plan | 0 altas, 1 cambio, 0 bajas | 11 altas, 0 cambios, 0 bajas |
+| Contenido | El ZIP y `BLOG_TRUSTED_PROXY_HOP_COUNT = "0"`. Las otras 14 variables no cambian | 1 API, 1 integración, 4 rutas, 1 stage, 1 permiso, 1 grupo de registro y 2 alarmas |
+| Gate sobre ese plan | Aprobado | Aprobado |
+| SHA-256 del plan | `8119334b21d214669d2ac01d1575e3b983b9d4b716c462fcc3839750819e7e23` | `b33b810489f81ed9b2aefd396337a3d4cae81cb8cec0c636737cb1c198ceeb2c` |
+| SHA-256 de `revision.json` | `63a1ba0e4ecda64932fe2cd41f4ea003ce14c24138446b1a848a8c2289287d4b` | `478cde93d74744f27258e0f389ee08527eff3913e5afa534c949178ed51eb99c` |
+| Terminado (UTC) | 05:03:15 | 05:08:20 |
+| Segundo plan | Sin cambios | Sin cambios |
+
+- **ZIP:** `b3f16353c535c147425ded1d5395bc0ece40eadf4a5fe32fb3f5c1636d606b63`, del commit `d8946c2` del
+  backend. Sustituye al de Task032 (`9236ed80…`).
+- **Infra:** commit `6edeb7e`, con su CI en verde antes de empezar.
+- **Evidencias:** índice `fafa28af8409a695bb8f1bad83e01a46248fa1315829cf81c22dd2cebcd88a63`. La base de Trivy
+  era del día y valía hasta el 2026-12-31 a las 01:16 UTC.
+- **Gate:** pasó antes y después de cada plan. Imprimió los 13 hallazgos de la excepción y ninguno más.
+- **Antes de cada apply** se comprobó que el plan y el ZIP eran los revisados y que quedaba sesión: 43
+  minutos para la Lambda y 37 para la API, con mínimos de 40 y 30.
+- **Nada más cambió.** CloudTrail solo registra las dos llamadas que actualizan la Lambda, las once altas,
+  los tres cambios de cierre y reapertura, y lo que AWS creó por su cuenta (§14.4). No hay escrituras en RDS,
+  red ni secretos. Las de los dos states en S3 no aparecen: CloudTrail no registra objetos.
+
+### 14.2 La Lambda
+
+| Comprobación | Resultado |
+| --- | --- |
+| Código y configuración | El ZIP aprobado, 512 MB, 30 s y 0 saltos |
+| `/health` y `/ready`, por invocación directa | 200 en los dos. `/ready` dio 503 la primera vez (§14.4) |
+| Toda la ventana | 106 invocaciones, 0 errores y 0 rechazos. Máximo de 20 simultáneas |
+
+### 14.3 La API
+
+| Comprobación | Resultado |
+| --- | --- |
+| `/health` por HTTPS | 200, con el `X-Request-ID` que añade el backend |
+| `/`, `/ready`, `/docs`, `/openapi.json` y `POST /health` | 404 sin `X-Request-ID`. No ejecutan la Lambda, ni cuentan en la métrica de peticiones |
+| Panel sin sesión | 401 |
+| Perfil y sitemap | 500, como estaba previsto hasta que Task036 cree las tablas |
+| TLS | 1.3 y 1.2. Rechaza 1.1 y 1.0, y no atiende HTTP sin cifrar |
+| Límite por ruta | De 20 peticiones simultáneas a `/health`, 5 con 200 y 15 con 429 |
+| Límite general | Independiente del de cada ruta: tres veces de tres |
+| Rutas, límites y permiso leídos de AWS | Los aprobados. El permiso solo admite esta API y su stage |
+| Registro de acceso | 163 líneas, una por petición contada. Solo los 13 campos aprobados y ninguna dirección IP |
+| Alarmas | `blog-prod-api-5xx` saltó un minuto después de siete 500 provocados. Ninguna envía avisos |
+| Subidas | 4 MiB exactos llegan al backend. Con 4,2 MiB responde 413 el backend. Con 5 MiB, el límite anterior, responde 413 AWS sin llegar a él |
+| CORS | Un origen desconocido no recibe ninguna cabecera CORS, ni del backend ni del gateway |
+| Login codificado (`%6Cogin`) | Entra por la ruta del login y gasta su cupo |
+| Latencia | Mediana de unos 20 ms. Hasta 5,5 s cuando arranca una función nueva |
+| Permiso mínimo para cerrarla | El simulador de IAM permite cerrar, reabrir y leer esta API, y deniega las otras cinco acciones probadas |
+| Cierre | 404 sin ejecutar la Lambda, en menos de 15 segundos. Al final, 72 de 72 peticiones en 54 segundos |
+| Reapertura | 200 en unos segundos |
+
+Con la API cerrada, el plan de `terraform-api` propone un solo cambio: reabrirla. Es lo previsto, y por eso
+no se aplica ese root mientras siga cerrada.
+
+### 14.4 Lo que no salió como se esperaba
+
+Nada de esto detuvo el despliegue: cada punto se aclaró con lecturas antes de seguir.
+
+| Qué se vio | Causa | Qué se hizo |
+| --- | --- | --- |
+| El plan de la Lambda traía un refresco del rol: su copia de la política pasaba de 10 a 12 sentencias | El state guardaba una copia antigua. El recurso que administra esa política ya tenía las 12, iguales a las de AWS: nadie la cambió por fuera | El gate solo lo admite en ese caso, y pasó. Explicado en el runbook §4 |
+| La primera lectura de `/ready` dio 503 | PostgreSQL respondió, pero la comprobación de S3 agotó los 2,5 s mientras la función recién arrancada creaba sus clientes de AWS. Task032 vio lo mismo | Se repitió una vez y dio 200. Es la regla que ahora fija el runbook §4 |
+| El segundo plan de la API mostró un `deployment_id` nuevo en el stage | AWS lo asigna al desplegar automáticamente, un segundo después de crear el stage | Añadido a la tabla del runbook §5 |
+| Al cerrar por segunda vez, un 200 llegó después del primer 404 | El cambio no alcanza a la vez a todos los servidores de AWS | El runbook §7 pide ahora diez 404 seguidos |
+| AWS creó el rol `AWSServiceRoleForAPIGateway` y una política en el grupo de registro. El diseño anunciaba otra | Lo hace al crear la API y activar su registro. Terraform no los administra | Corregidos el diseño y el runbook |
+| `Test-Sesion` esperaba cinco minutos si la sesión había caducado | Seguía buscando en CloudTrail sin tener una clave | Ahora responde al momento. Probado con y sin sesión |
+
+`blog-prod-rds-memoria` sigue en `ALARM` desde el 2026-12-13. Es anterior a esta tarea y la memoria libre no
+varió durante el despliegue. Task031 ya la documentó y Task040 la calibrará.
+
+### 14.5 Qué queda por medir
+
+- **Costo real (criterio 13).** El **2026-12-31, antes de las 18:00** de Guatemala: a esa hora empieza enero
+  en UTC y el presupuesto, que es mensual, vuelve a cero. Punto de partida: USD 26.46 gastados y 28.34
+  previstos, frente a un máximo de 32.51. Los comandos están en el
+  [runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws).
+- **R-46 en AWS**, con once accesos fallidos que rotan una cabecera falsificada: Task036.
+- **Qué ve el visitante si la Lambda agota sus 20 ejecuciones.** No se llegó a dar.

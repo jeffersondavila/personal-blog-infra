@@ -1,8 +1,8 @@
 # Task033 — Desplegar, validar y revertir API Gateway
 
-**Preparado offline el 2026-12-27 (America/Guatemala).** El 2026-12-29 el usuario autorizó el
-despliegue con las condiciones de [§1](#1-condiciones-de-entrada).
-[§10](#10-qué-se-ha-probado-y-dónde) dice qué comandos se probaron y dónde.
+**Ejecutado el 2026-12-29 (America/Guatemala).** La Lambda quedó actualizada y la API, creada, validada
+y **cerrada**. [§10](#10-qué-se-ha-probado-y-dónde) resume qué se probó y dónde; el detalle está en el
+[reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws).
 
 Publica la Lambda de Task032 mediante API Gateway, según el
 [diseño aprobado](../architecture/task033-api-gateway-design.md). Para una urgencia con la API
@@ -57,7 +57,10 @@ cumple todo**:
 - La API se crea solo con la Lambda ya comprobada.
 
 Si algo no coincide, se detiene y se informa. Si un apply falla o la sesión caduca, no se repite: se
-diagnostica en solo lectura. Cualquier otro plan o apply necesita su propia autorización.
+diagnostica en solo lectura.
+
+Los dos planes se aplicaron ese día, así que **esta autorización ya se usó**. Cualquier otro plan o apply
+necesita la suya.
 
 **Al cambiar de versión del provider**, el plan puede traer atributos nuevos y el gate se
 bloqueará. Es lo previsto: se analiza el atributo y se ajusta el gate en un cambio revisado.
@@ -122,6 +125,7 @@ que dice cuándo empezó. CloudTrail tarda un minuto en publicarlo. No muestra c
 ```powershell
 function Test-Sesion([int]$Minutos) {
   aws sts get-caller-identity --query Arn --output text | Out-Null
+  if ($LASTEXITCODE) { Write-Host 'No hay una sesion valida de AWS.'; return $false }
   $Clave = (aws configure export-credentials --format process | ConvertFrom-Json).AccessKeyId
   foreach ($Intento in 1..20) {
     $Evento = aws cloudtrail lookup-events --lookup-attributes "AttributeKey=AccessKeyId,AttributeValue=$Clave" --max-results 1 --query 'Events[0].CloudTrailEvent' --output text
@@ -270,7 +274,7 @@ $Plantilla = [IO.File]::ReadAllText("$Infra\terraform-api\entornos\produccion\pr
 [IO.File]::WriteAllText("$Privado\api.tfvars", $Plantilla.Replace('REPLACE_WITH_VERIFIED_ACCOUNT', $Cuenta))
 ```
 
-Los dos campos nuevos del contrato son el ZIP desplegado hoy y los orígenes del panel. Esa lista queda
+Los dos campos nuevos del contrato son el ZIP que se sustituye, el de Task032, y los orígenes del panel. Esa lista queda
 vacía hasta Task034 o Task035. Solo admite `https://`, sin ruta ni puerto, y debe coincidir con
 `BLOG_ADMIN_ALLOWED_ORIGINS`.
 
@@ -384,6 +388,10 @@ Invoke-Gate 'actualizacion-lambda'
 [§1.2](#12-autorización). El plan muestra cuatro diferencias: `filename`, `source_code_hash`,
 `environment` y `last_modified`, que calcula AWS.
 
+`resource_drift` puede traer además `inline_policy` del rol. Es la copia de lectura de la política que
+Terraform administra en otro recurso, y el state guardaba una versión anterior. El gate solo la admite si
+coincide con esa política; si no, bloquea con `ACTUALIZACION_REFRESH`.
+
 **Apply.** Solo se ejecuta si a la sesión le queda tiempo y el plan y el ZIP son los revisados.
 
 ```powershell
@@ -420,7 +428,9 @@ foreach ($Ruta in '/health', '/ready') {
 | `/health` y `/ready` | `"statusCode": 200` en los dos |
 | Segundo plan | Repetir el plan con `-detailed-exitcode`: código 0 |
 
-Si `/ready` no responde 200, no se sigue con la API.
+**La primera lectura de `/ready` tras un despliegue puede dar 503.** La función acaba de arrancar y la
+comprobación de S3 agota su presupuesto de 2,5 segundos. Ocurrió en Task032 y en Task033. Se repite una
+vez; si tampoco responde 200, no se sigue con la API.
 
 ## 5. Crear la API
 
@@ -483,11 +493,12 @@ $LASTEXITCODE
 ```
 
 Resultado esperado: código 0. En `resource_drift` se espera que varios atributos pasen de nulo a
-vacío. Es la forma en que el provider lee lo que no se declaró, no un cambio en AWS:
+vacío. Es la forma en que el provider lee lo que no se declaró, no un cambio hecho por alguien:
 
 | Recurso | Atributos |
 | --- | --- |
 | API, stage, grupo de registro y alarmas | `tags`, y además `stage_variables` en el stage |
+| Stage | `deployment_id`, de vacío a un identificador: AWS despliega solo un segundo después de crearlo |
 | Integración | `request_parameters`, `request_templates` |
 | Las cuatro rutas | `authorization_scopes`, `request_models` |
 | Las dos alarmas | `alarm_actions`, `insufficient_data_actions`, `ok_actions` |
@@ -534,18 +545,16 @@ aws logs tail /aws/apigateway/blog-prod-api --since 30m --format short
 | c. Alarmas | Las dos, con `Avisa` en `false` | Floci no las evalúa |
 | d. Registro | Solo los 13 campos aprobados. Ninguna dirección IP, cabecera, cookie ni ruta escrita por el visitante | Floci no genera el registro |
 
-**Para anotar.** Son preguntas que solo se responden aquí, sin criterio de aprobado o rechazado:
+**Cuatro preguntas que solo respondía AWS**, contestadas el 2026-12-29:
 
-1. ¿Qué código da la API cerrada? AWS no lo documenta. Se ve en §7.
-2. ¿Por qué ruta entra un login codificado? Enviar
-   `curl.exe -s -o NUL -w "%{http_code}" -X POST "$Api/api/v1/admin/auth/%6Cogin"` y buscar el
-   campo `ruta` en el registro. Si es `ANY /api/v1/{proxy+}`, esa petición gasta el cupo general y
-   no el del login. D-09 la limita igual en el backend.
-3. ¿Qué error ve el visitante cuando la Lambda agota sus 20 ejecuciones? Buscar en el registro
-   líneas con `integracion_estado` 429 y anotar su `estado`.
-4. ¿El límite general cuenta también las rutas con límite propio? Enviar 20 peticiones a la vez a
-   cada una y contar los códigos. Si las 20 del panel reciben 401, los cupos son independientes.
-   AWS aplica los límites como objetivo, así que se repite tres veces antes de anotar nada:
+1. **¿Qué código da la API cerrada?** 404 con `{"message":"Not Found"}`, sin ejecutar la Lambda (§7).
+2. **¿Por qué ruta entra un login codificado?** Por la del login, así que gasta su cupo. Se envió
+   `curl.exe -s -o NUL -w "%{http_code}" -X POST "$Api/api/v1/admin/auth/%6Cogin"`, y el campo `ruta` del
+   registro fue `POST /api/v1/admin/auth/login`. D-09 lo limita además en el backend.
+3. **¿Qué error ve el visitante cuando la Lambda agota sus 20 ejecuciones?** Sin respuesta: llegó a 20
+   simultáneas y no rechazó ninguna. Si ocurre, el registro tendrá líneas con `integracion_estado` 429.
+4. **¿El límite general cuenta también las rutas con límite propio?** No, los cupos son independientes. Tres
+   veces de tres, las 20 peticiones al panel recibieron 401 mientras `/health` devolvía 429. Se midió con:
 
 ```powershell
 curl.exe -s -w "%{url} %{http_code}`n" --parallel --parallel-immediate --parallel-max 40 -o NUL "$Api/api/v1/admin/auth/me?n=[1-20]" -o NUL "$Api/health?n=[1-20]" |
@@ -569,11 +578,15 @@ aws cloudwatch get-metric-statistics --namespace AWS/ApiGateway --metric-name Co
 
 `Previsto` se compara con **USD 32.51**: los 33.51 del
 [diseño §10](../architecture/task033-api-gateway-design.md#10-costo) menos 1.00 del dominio, que no
-se paga en AWS. Si lo supera, la causa se explica antes de volver a abrir la API.
+se paga en AWS. Si lo supera, la causa se explica antes de volver a abrir la API. Punto de partida, el
+2026-12-29 y antes de que la API facture: 26.46 gastados y 28.34 previstos.
 
-Al activar el registro, AWS crea por su cuenta la política `AWSLogDeliveryWrite20150319` en
-CloudWatch Logs. Terraform no la administra. Se anota su existencia:
-`aws logs describe-resource-policies --query "resourcePolicies[].policyName"`.
+**Lo que AWS creó por su cuenta** al crear la API, y Terraform no administra:
+
+- El rol vinculado al servicio `AWSServiceRoleForAPIGateway`.
+- Una política en el propio grupo de registro, que solo permite escribir en él al servicio de entrega. Se ve
+  con `aws logs describe-resource-policies --policy-scope RESOURCE --resource-arn <arn del grupo>`. La
+  política de cuenta `AWSLogDeliveryWrite20150319`, que describe la documentación de AWS, no apareció.
 
 ## 7. Cerrar la API, comprobarlo y reabrirla
 
@@ -602,12 +615,15 @@ aws apigatewayv2 update-api --api-id $Id --disable-execute-api-endpoint --region
 
 ```powershell
 aws apigatewayv2 get-api --api-id $Id --query DisableExecuteApiEndpoint --region us-east-2
-curl.exe -s -o NUL -w "%{http_code}`n" "$Api/health"
+foreach ($N in 1..15) { curl.exe -s -o NUL -w '%{http_code} ' "$Api/health"; Start-Sleep 2 }
 ```
 
 - La primera línea debe ser `true`.
-- La segunda, cualquier código que no sea 200. En Floci es 404. AWS puede tardar unos segundos en
-  aplicarlo: se repite hasta que cambie.
+- En la segunda, los últimos diez códigos deben ser 404. Si no, se repite.
+
+**Un solo 404 no basta.** El cambio no llega a la vez a todos los servidores de AWS: el 2026-12-29, un
+404 fue seguido de un 200 tres segundos después. Las dos veces el cierre terminó en menos de 15 segundos.
+`000` es un fallo de la red local y 429 es el límite de peticiones; ninguno de los dos demuestra el cierre.
 
 **Reabrir y comprobar:**
 
@@ -617,7 +633,7 @@ aws apigatewayv2 get-api --api-id $Id --query DisableExecuteApiEndpoint --region
 curl.exe -s -o NUL -w "%{http_code}`n" "$Api/health"
 ```
 
-Resultado esperado: `false` y 200.
+Resultado esperado: `false` y 200. Durante unos segundos puede alternar 200 y 404.
 
 **Mientras esté cerrada, no se aplica `terraform-api`.** Su plan propone reabrirla, porque la
 configuración la declara abierta. Esa es la única diferencia que debe mostrar.
@@ -651,8 +667,9 @@ Buscar el identificador por su nombre exige además `apigateway:GET` sobre
 más simple dejar anotado el identificador al crear la API.
 
 La condición rechaza las peticiones que no toquen el cierre. No impide que una misma petición
-cambie además otro dato de la API. Está escrita según la referencia de AWS y sin probar: Floci no
-evalúa IAM.
+cambie además otro dato de la API. El 2026-12-29 se evaluó con el simulador de IAM de AWS: permite cerrar,
+reabrir y leer esta API, y deniega cambiarle otro dato, borrarla, cambiar una ruta, cerrar otra API y ver la
+lista de todas. No se creó ninguna identidad para probarla.
 
 **La API queda cerrada al terminar la validación**, hasta que Task034 la necesite y tenga
 comprobado el aviso por correo de las dos alarmas
@@ -665,7 +682,7 @@ comprobado el aviso por correo de las dos alarmas
 | Abuso, gasto o error grave | Cerrar la API (§7). Es la primera acción en todos los casos |
 | La Lambda actualizada falla | Cerrar la API y corregir con un ZIP nuevo: §3.3 y el paso 4 completos, con su autorización. **No se vuelve al ZIP de Task032** (`9236ed80…`, DH-033-10) |
 | La API está mal configurada | Cerrarla. Corregir el código, revisar y desplegar. Un cambio posterior a las once altas necesita su propia fase del gate |
-| Hay que retirar la API | Exportar el registro y destruir solo `terraform-api`, como se indica debajo. La Lambda queda privada, como hoy |
+| Hay que retirar la API | Exportar el registro y destruir solo `terraform-api`, como se indica debajo. La Lambda queda privada, como antes de Task033 |
 
 **Retirar la API. Destructivo: borra la API, su dirección, el registro de acceso y las alarmas.**
 Exige autorización con el plan delante. El gate no tiene una fase para esto: la revisión es
@@ -679,9 +696,9 @@ $env:TF_DATA_DIR = "$Privado\datos-terraform-api"
 ```
 
 El plan debe decir `0 to add, 0 to change, 11 to destroy`. Después,
-`aws apigatewayv2 get-apis --query "Items[].Name"` no debe mostrar `blog-prod-api`. La política
-`AWSLogDeliveryWrite20150319` puede quedar: no la creó Terraform. Una API nueva tendrá otro
-identificador y otra dirección.
+`aws apigatewayv2 get-apis --query "Items[].Name"` no debe mostrar `blog-prod-api`. El rol
+`AWSServiceRoleForAPIGateway` puede quedar: no lo creó Terraform. Una API nueva tendrá otro identificador y
+otra dirección.
 
 ## 9. Si algo falla
 
@@ -711,28 +728,22 @@ identificador y otra dirección.
 
 ## 10. Qué se ha probado y dónde
 
-**2026-12-29, en Windows, con Terraform 1.17.1, AWS CLI 2.37.1 y Floci 2.3.0.** Los 28 bloques
-PowerShell se extrajeron de este documento y se ejecutaron. Solo cambiaron las rutas, los nombres, la
-cuenta (ficticia) y el tamaño de las ráfagas.
+**2026-12-29, en Windows, con Terraform 1.17.1 y AWS CLI 2.37.1.** Los 28 bloques PowerShell se extrajeron
+de este documento y se ejecutaron primero sin AWS, contra Floci 2.3.0 y con los informes reales. Solo
+cambiaron las rutas, los nombres, la cuenta (ficticia) y el tamaño de las ráfagas. Ese mismo día se
+ejecutaron en AWS todos menos dos: el refresco del state (§5) y la retirada (§8).
 
-| Bloques | Cómo se probaron |
-| --- | --- |
-| Los dos primeros de §3.3: paquete, auditoría, descargas y escaneos | De verdad, sin AWS. Los dos paquetes son idénticos. Los informes traen los 13 hallazgos de §1.1 y ninguno más que cuente para el gate |
-| Otros 25 | En orden, contra Floci y desde la Lambda desplegada hoy, **con los informes reales y la excepción** |
-| §6: costo | El 2026-12-28, contra un servidor local con respuestas simuladas |
+Dos bloques se corrigieron después del despliegue y se volvieron a probar contra AWS: `Test-Sesion`, que
+esperaba cinco minutos si no había sesión, y la comprobación del cierre (§7).
 
-`Test-Sesion` se probó con una respuesta simulada de CloudTrail, y la comparación del contrato, además, con
-las respuestas de AWS que guardó Task032: ninguna diferencia. Con dos cambios introducidos, nombra esos dos
-campos. Contra Floci, que no tiene esa red, no da el contrato por bueno.
-
-| Parte | Resultado en Floci | Qué falta comprobar en AWS |
+| Parte | Resultado en Floci | Resultado en AWS |
 | --- | --- | --- |
-| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows. `Test-Sesion` y `Test-Revisado` responden `False` con poco tiempo o con el plan alterado | Sesión real, bucket y contrato |
-| §4 Lambda | El gate pasa antes y después del plan. 0 altas, 1 cambio, 0 bajas. `/health` 200. `/ready` 503, porque el emulador no tiene base de datos | `/ready` 200 y segundo plan con código 0 |
-| §5 API | El gate pasa antes y después del plan. 11 altas. Drift igual al de la tabla. El segundo plan da código 2 por `ip_address_type`, que Floci no devuelve | Segundo plan con código 0 |
-| §6 Validación | Rutas publicadas y cerradas, límites, permiso y alarmas como en la tabla | 429, registro de acceso, permiso efectivo, TLS, costo y las cuatro preguntas |
-| §7 Cierre | Cerrada: `true` y 404. Reabierta: `false` y 200 | Tiempo que tarda y código exacto. Permiso IAM mínimo |
-| §8 Retirada | 0 altas, 0 cambios, 11 bajas. Lambda y su registro intactos | Contenido del registro exportado |
+| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows. `Test-Sesion` y `Test-Revisado` responden `False` con poco tiempo o con el plan alterado | Sesión, states y contrato correctos |
+| §4 Lambda | El gate pasa antes y después del plan. 0 altas, 1 cambio, 0 bajas. `/health` 200. `/ready` 503, porque el emulador no tiene base de datos | Igual. `/ready` dio 503 la primera vez y 200 la segunda. Segundo plan con código 0 |
+| §5 API | El gate pasa antes y después del plan. 11 altas. El segundo plan da código 2 por `ip_address_type`, que Floci no devuelve | 11 altas. Segundo plan con código 0 |
+| §6 Validación | Rutas publicadas y cerradas, límites, permiso y alarmas como en la tabla | Todo como en la tabla. Costo pendiente, a los dos días |
+| §7 Cierre | Cerrada: `true` y 404. Reabierta: `false` y 200 | Igual. Permiso mínimo evaluado con el simulador de IAM |
+| §8 Retirada | 0 altas, 0 cambios, 11 bajas. Lambda y su registro intactos | No se ejecutó |
 
 En Floci no se lanzaron las ráfagas completas. No aplica los límites y abre un contenedor por cada
 petición simultánea, así que 20 peticiones agotan la memoria del equipo.
