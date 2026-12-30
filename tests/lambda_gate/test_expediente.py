@@ -1,7 +1,7 @@
 """Expediente de las fases de Task/033: lo que bloquea antes de mirar el plan.
 
-El gate no conoce las aceptaciones de S-09. Un hallazgo aceptado alli para
-recuperar CI sigue impidiendo aqui cualquier despliegue.
+Los hallazgos conocidos que el propietario acepto para esas dos fases tienen sus
+propias pruebas en `test_excepcion.py`. Aqui el expediente esta limpio.
 """
 
 import contextlib
@@ -16,17 +16,15 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from scripts.lambda_gate import gate, plan
-from scripts.security import vulnerability_gate as s09
 
 INFRA = Path(__file__).resolve().parents[2]
 FASES = ("actualizacion-lambda", "api")
 HERRAMIENTAS = {"terraform": "c" * 64, "provider": "d" * 64}
-#: Copia de una aceptacion temporal del 2026-12-27. Se fija aqui para que la
-#: prueba conserve su sentido cuando las aceptaciones se retiren del baseline.
-HALLAZGO = {
-    "scope": "terraform", "id": "CVE-2026-97044", "package": "golang.org/x/net", "package_path": "",
-    "installed_version": "v0.62.0", "severity": "HIGH", "fixed_version": "0.64.0",
-}
+#: Sustituto del control S-09 del backend. Solo acepta la llamada exacta que hace el gate.
+CONTROL_S09 = b"""import os, sys
+llamada = sys.argv[1:3] + sys.argv[4:]
+raise SystemExit(llamada != ["lock", "requirements.lock", "1"] or not os.path.isfile(sys.argv[3]))
+"""
 
 
 def informe(hallazgos=()):
@@ -48,7 +46,7 @@ class Expediente:
         for nombre, contenido in {
             "app/__init__.py": b"", gate.CA_RDS: b"autoridad sintetica\n", "pyproject.toml": b"",
             "requirements.lock": b"pillow==13.0.0\n", "requirements-dev.lock": b"",
-            "scripts/empaquetar_lambda.py": b"raise SystemExit(0)\n",
+            "scripts/empaquetar_lambda.py": b"raise SystemExit(0)\n", "scripts/auditar_dependencias.py": CONTROL_S09,
         }.items():
             ruta = self.backend / nombre
             ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -67,15 +65,22 @@ class Expediente:
             "archivos": [{"ruta": n, "sha256": gate.sha(self.backend / n), "bytes": (self.backend / n).stat().st_size}
                          for n in empaquetados],
         })
-        self.escribir("pip-audit.json", {"dependencies": [{"name": "Pillow", "version": "13.0.0", "vulns": []}]})
+        self.pip_audit()
         for nombre in gate.SCANS:
             self.escribir(f"trivy-{nombre}.json", informe())
 
     def escribir(self, nombre: str, documento: dict) -> None:
         (self.carpeta / nombre).write_text(json.dumps(documento), encoding="utf-8")
 
-    def ejecutar(self, fase: str):
-        """Sella el indice y recorre `main`. Devuelve codigo, diagnostico y si llego a leer el plan."""
+    def pip_audit(self, *hallazgos, version="13.0.0") -> None:
+        self.escribir("pip-audit.json", {"dependencies": [
+            {"name": "Pillow", "version": version, "vulns": list(hallazgos)}]})
+
+    def ejecutar(self, *alcance: str):
+        """Sella el indice y recorre `main`. Devuelve codigo, diagnostico y si llego a leer el plan.
+
+        `alcance` es la fase, que revisa tambien el plan, o los argumentos exactos de otro modo.
+        """
         archivos = {nombre: gate.sha(self.carpeta / nombre) for nombre in gate.PAQUETE}
         sujetos = {"zip": archivos[gate.ZIP], **HERRAMIENTAS}
         self.escribir("evidencias.json", {
@@ -83,19 +88,21 @@ class Expediente:
             "archivos": archivos,
             "trivy": {k: {"subject_sha256": v, "db_next_update": self.vencimiento.isoformat()} for k, v in sujetos.items()},
         })
+        if len(alcance) == 1 and not alcance[0].startswith("--"):
+            alcance = ("--fase", alcance[0], "--revision", str(self.carpeta), "--sha256-revision", "e" * 64)
         argumentos = [
-            "gate", str(self.carpeta), "--backend", str(self.backend), "--fase", fase,
-            "--sha256-revisado", gate.sha(self.carpeta / "evidencias.json"),
-            "--revision", str(self.carpeta), "--sha256-revision", "e" * 64,
+            "gate", str(self.carpeta), "--backend", str(self.backend),
+            "--sha256-revisado", gate.sha(self.carpeta / "evidencias.json"), *alcance,
         ]
-        diagnostico = io.StringIO()
+        salida, diagnostico = io.StringIO(), io.StringIO()
         with (
             patch("sys.argv", argumentos), patch.object(gate, "CA_SHA256", gate.sha(self.backend / gate.CA_RDS)),
             patch.object(gate, "verificar_herramientas", return_value=HERRAMIENTAS),
             patch.object(gate, "revisar_expediente") as revision,
-            contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(diagnostico),
+            contextlib.redirect_stdout(salida), contextlib.redirect_stderr(diagnostico),
         ):
             codigo = gate.main()
+        self.salida = salida.getvalue()
         return codigo, diagnostico.getvalue(), revision.called
 
 
@@ -119,32 +126,20 @@ class RequisitosComunes(unittest.TestCase):
             with self.subTest(fase=fase):
                 self.assertEqual(self.expediente.ejecutar(fase), (0, "", True))
 
-    def test_un_hallazgo_aceptado_en_s09_sigue_bloqueando(self):
-        baseline = json.loads((INFRA / "security/vulnerability-baseline.json").read_text(encoding="utf-8"))
-        for clave, escaneo in (("terraform", "terraform"), ("provider-aws", "provider")):
-            entrada = next(e for e in baseline["images"] if e["key"] == clave)
-            for aceptados in ([HALLAZGO], entrada["accepted_findings"] or [HALLAZGO]):
-                with self.subTest(artefacto=clave, hallazgos=len(aceptados)):
-                    # Control: S-09 acepta exactamente este mismo informe.
-                    informes = self.raiz / "s09"
-                    informes.mkdir(exist_ok=True)
-                    (informes / f"{clave}.json").write_text(json.dumps(informe(aceptados)), encoding="utf-8")
-                    with contextlib.redirect_stdout(io.StringIO()):
-                        evaluado = s09.evaluar_imagen({**entrada, "accepted_findings": aceptados}, informes)
-                    self.assertEqual(evaluado, (False, len(aceptados)))
-                    self.expediente.escribir(f"trivy-{escaneo}.json", informe(aceptados))
-                    self.comprobar_bloqueo("TRIVY_ACCIONABLES")
-            self.expediente.escribir(f"trivy-{escaneo}.json", informe())
-
-    def test_el_hallazgo_de_pillow_aceptado_en_backend_sigue_bloqueando(self):
-        self.expediente.escribir("pip-audit.json", {"dependencies": [{
-            "name": "Pillow", "version": "13.0.0", "vulns": [{"id": "CVE-2026-137940", "fix_versions": ["13.1.0"]}],
-        }]})
-        self.comprobar_bloqueo("PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
-
     def test_una_base_de_trivy_vencida_bloquea(self):
         self.expediente.vencimiento = datetime.now(timezone.utc) - timedelta(minutes=1)
         self.comprobar_bloqueo("TRIVY_DB_VENCIDA")
+
+    def test_un_informe_de_pip_audit_incompleto_o_mal_formado_bloquea(self):
+        self.expediente.pip_audit(version="13.0.1")
+        self.comprobar_bloqueo("PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
+        # `vulns` vacio pero que no es una lista: no demuestra que se haya auditado.
+        self.expediente.escribir("pip-audit.json", {"dependencies": [{"name": "Pillow", "version": "13.0.0", "vulns": {}}]})
+        self.comprobar_bloqueo("PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
+
+    def test_las_huellas_incluyen_el_control_s09_del_backend(self):
+        fuentes = gate.huellas_fuente(INFRA, self.expediente.backend)["backend"]
+        self.assertIn("scripts/auditar_dependencias.py", fuentes)
 
     def test_las_huellas_incluyen_el_root_y_el_modulo_de_la_api(self):
         fuentes = gate.huellas_fuente(INFRA, self.expediente.backend)["infra"]

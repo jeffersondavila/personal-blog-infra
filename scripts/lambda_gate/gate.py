@@ -20,6 +20,7 @@ from scripts.security.vulnerability_gate import extraer_accionables
 
 from .actualizacion import VERSIONES_DE_ESTADO as VERSIONES_DE_APLICACION, comprobar_actualizacion
 from .api import comprobar_alta_de_api
+from .excepcion import admitir_en_binario, admitir_en_dependencias
 from .plan import GateError, comprobar_plan, require
 from .red import VERSIONES_DE_ESTADO, comprobar_estado_persistido, comprobar_plan_de_red
 
@@ -28,7 +29,10 @@ CA_RDS = "app/certificates/rds-us-east-2-bundle.pem"
 CA_SHA256 = "d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5"
 TF = herramientas.VERSION_DE_TERRAFORM
 AWS = herramientas.VERSION_DEL_PROVIDER
-CHECK_BACKEND = {"pyproject.toml", "requirements.lock", "requirements-dev.lock", "scripts/empaquetar_lambda.py"}
+CHECK_BACKEND = {
+    "pyproject.toml", "requirements.lock", "requirements-dev.lock", "scripts/empaquetar_lambda.py",
+    "scripts/auditar_dependencias.py",
+}
 MODULOS = (
     "computo", "identidad", "parametros", "registro", "red", "base_de_datos", "ejecutor_privado",
     "credenciales_sql", "exportacion", "alarmas_rds", "lectura_grafana", "api_http",
@@ -97,7 +101,7 @@ def huellas_fuente(infra: Path, backend: Path) -> dict:
     }
 
 
-def verificar_zip(carpeta: Path, backend: Path, digest: str) -> None:
+def verificar_zip(carpeta: Path, backend: Path, digest: str, fase: str) -> None:
     manifest = leer(carpeta / "manifiesto.json")
     require(manifest["sha256"] == digest and sha(carpeta / "reproducido.zip") == digest, "ZIP_REPRODUCIBILIDAD")
     lock = (backend / "requirements.lock").read_text(encoding="utf-8")
@@ -124,10 +128,10 @@ def verificar_zip(carpeta: Path, backend: Path, digest: str) -> None:
     require(p.returncode == 0, "VERIFICADOR_OFICIAL_DEL_ZIP")
     dependencias = leer(carpeta / "pip-audit.json")["dependencies"]
     observed = {re.sub(r"[-_.]+", "-", d["name"]).lower(): d["version"] for d in dependencias}
-    require(
-        len(observed) == len(dependencias) and observed == manifest["distribuciones"]
-        and all(d["vulns"] == [] for d in dependencias), "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS",
-    )
+    require(len(observed) == len(dependencias) and observed == manifest["distribuciones"],
+            "PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS")
+    if not all(d["vulns"] == [] for d in dependencias):
+        admitir_en_dependencias(fase, backend, carpeta / "pip-audit.json", manifest["lock"]["sha256"], dependencias)
 
 
 def bin_sha(bundle: Path, prefix: str) -> str:
@@ -161,7 +165,10 @@ def verificar_herramientas(carpeta: Path, infra: Path) -> dict[str, str]:
     }
 
 
-def verificar_evidencias(infra: Path, backend: Path, carpeta: Path, huella: str, *, exigir_vigencia: bool) -> dict:
+def verificar_evidencias(
+    infra: Path, backend: Path, carpeta: Path, huella: str, *, exigir_vigencia: bool, fase: str = "aplicacion",
+) -> dict:
+    """Exige cero hallazgos, salvo los que `excepcion` admite en esta fase."""
     index = fichero(carpeta, "evidencias.json")
     require(re.fullmatch(r"[0-9a-f]{64}", huella) and sha(index) == huella, "MANIFIESTO_NO_REVISADO")
     evidence = leer(index)
@@ -177,14 +184,19 @@ def verificar_evidencias(infra: Path, backend: Path, carpeta: Path, huella: str,
         == {path for path in evidence["fuentes"]["backend"] if path.startswith("app/")},
         "ZIP_FUENTES_INCOMPLETAS",
     )
-    verificar_zip(carpeta, backend, archivos[ZIP])
+    verificar_zip(carpeta, backend, archivos[ZIP], fase)
     subjects = {"zip": archivos[ZIP], **verificar_herramientas(carpeta, infra)}
+    # SHA-256 de los dos ZIP oficiales, que `verificar_herramientas` acaba de comprobar.
+    oficiales = {"terraform": herramientas.CHECKSUMS_DE_TERRAFORM[PLATAFORMA],
+                 "provider": herramientas.CHECKSUMS_DEL_PROVIDER[PLATAFORMA]}
     require(set(evidence["trivy"]) == SCANS, "FALTAN_ESCANEOS")
     for name, digest in subjects.items():
         report = leer(carpeta / f"trivy-{name}.json")
         claim = evidence["trivy"][name]
         require(claim["subject_sha256"] == digest and report["SchemaVersion"] == 2 and report["Results"], "TRIVY_IDENTIDAD")
-        require(not extraer_accionables(report), "TRIVY_ACCIONABLES")
+        accionables = extraer_accionables(report)
+        if accionables:
+            admitir_en_binario(fase, infra, name, oficiales.get(name), accionables)
         if exigir_vigencia:
             expiry = datetime.fromisoformat(claim["db_next_update"].replace("Z", "+00:00"))
             require(expiry > datetime.now(timezone.utc), "TRIVY_DB_VENCIDA")
@@ -287,7 +299,7 @@ def main() -> int:
     try:
         subjects = verificar_evidencias(
             infra, args.backend.resolve(), args.evidencias.resolve(), args.sha256_revisado,
-            exigir_vigencia=args.preplan or args.revision is not None,
+            exigir_vigencia=args.preplan or args.revision is not None, fase=args.fase,
         )
         if args.revision is not None:
             require(bool(args.sha256_revision), "REVISION_NO_VINCULADA")
