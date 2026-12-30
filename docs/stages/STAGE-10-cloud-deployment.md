@@ -79,6 +79,11 @@ hallazgos conocidos de Pillow, Terraform y el provider, que quedan como
 **2026-12-29 — Task033 Aprobada.** La etapa pasa a **4/7 ≈ 57 %** y el avance global, a **33/41 ≈ 80 %**.
 Siguiente: `Task/034`, **Pendiente y no iniciada**. [Registro de aprobación](../task-reports/TASK-033-report.md#15-aprobación-de-task033).
 
+**2026-12-30 — Task034 En progreso.** Diseño aprobado. Autorizadas la implementación offline y la
+publicación en Cloudflare; los cambios en AWS, no.
+[Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) ·
+[Diseño](../architecture/task034-cloudflare-pages-design.md).
+
 ## Objetivo
 
 Desplegar el blog en la nube siguiendo el orden de dependencias —almacenamiento,
@@ -159,7 +164,7 @@ laboratorio se corrige.
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` *(antes `Task/031-Desplegar-SSM-y-CloudWatch`; `Task/028.2`)* | Parámetros **`SecureString`** y permisos IAM mínimos. **CloudWatch mínimo**: grupos de logs, **retención corta y explícita** (**D-11**), alarmas mínimas. Integración `CloudWatch → Grafana Cloud`: **decide e implementa D-20**, con modelo IAM de **solo lectura** y **D-19** verificada antes. **Alcance exclusivamente AWS.** Además: **VPC, subnets, security groups y rutas o *endpoints*** (**D-22**), **RDS privado** con *parameter group*, KMS y credenciales (**D-23**), **acceso operativo privado** (**D-24**), **restore sintético y PITR** demostrados (**D-10**), y runbooks, inventarios y guardas ampliados | `Task/030` *(antes `Task/029`)* |
 | `Task/032-Desplegar-AWS-Lambda` | Función, rol IAM, configuración, memoria y timeout. ***Reserved Concurrency*** coherente con el pool de PgBouncer, **RTT real `Lambda → PgBouncer` medido** y *wiring* de `S3Storage`. *(Enmienda `Task/028.2`: Lambda **conectada a la VPC**, `DATABASE_URL` hacia **RDS** con **TLS verificado**, secretos según **D-23**, *Reserved Concurrency* y pool **medidos** frente a `max_connections`, **latencia `Lambda ↔ RDS` medida**, y tráfico real a PostgreSQL, S3, SSM y logs **sin NAT**.)* | `Task/030`, `Task/031` |
 | `Task/033-Desplegar-API-Gateway` | HTTP API, rutas, CORS, throttling. *(Desde `Task/028.2`: logs y métricas del API con la política **D-11**.)* *(Diseño del 2026-12-27: el CORS queda solo en el backend.)* | `Task/032` |
-| `Task/034-Desplegar-Cloudflare-Pages` | Build de React, variables, dominio. **Requisito del 2026-12-27:** aviso por correo que funcione para las alarmas de peticiones y de 5xx antes de dejar la API abierta de forma permanente. | `Task/033` |
+| `Task/034-Desplegar-Cloudflare-Pages` | Build de React, variables y dirección provisional; el dominio es de `Task/035`. **Requisito del 2026-12-27:** aviso por correo que funcione para las alarmas de peticiones y de 5xx antes de dejar la API abierta de forma permanente. | `Task/033` |
 | `Task/035-Configurar-DNS` | Dominio principal, `www`, `api`, `media` si corresponde. | `Task/034` |
 | `Task/036-Publicar-Primer-Contenido` | Migraciones, administrador, perfil, artículo, review, video, imágenes. *(Enmienda `Task/028.2`: migraciones por el **canal privado D-24**, con identidad SQL distinta y **backup previo**; recuperación del administrador **R-43** y purga **R-44** según el diseño de `Task/029`.)* | `Task/035` |
 

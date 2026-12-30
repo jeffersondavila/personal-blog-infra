@@ -1,5 +1,12 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-30 (America/Guatemala) — Task034 En progreso, diseño aprobado.**
+El usuario aprobó las 12 decisiones. Autorizó implementarlas offline y publicar el sitio en Cloudflare Pages
+con condiciones. Los cambios en AWS siguen sin autorizar y la API sigue cerrada. Avance sin cambios:
+**33/41**, ETAPA 10 **4/7**; **1 En progreso y 7 Pendientes**.
+[Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) ·
+[Diseño](../architecture/task034-cloudflare-pages-design.md).
+
 **2026-12-29 (America/Guatemala) — Task033 Aprobada.**
 El usuario aprobó la tarea con la API desplegada, validada y **cerrada**. Están cumplidos doce
 de los trece criterios; el costo real sigue en seguimiento y se lee el 2026-12-31. Los 13
@@ -975,7 +982,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea en ejecución** | Ninguna. |
+| **Tarea en ejecución** | `Task/034-Desplegar-Cloudflare-Pages` — **En progreso**. Diseño aprobado; implementación offline y publicación en Cloudflare autorizadas, AWS no. [Ficha](../tasks/TASK-034-deploy-cloudflare-pages.md) · [Diseño](../architecture/task034-cloudflare-pages-design.md) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 4/7 aprobadas (≈ 57 %)** tras `Task/033`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
@@ -1022,7 +1029,7 @@ Ninguna prueba local acredita federación ni autorización real.
 | **Task/031 — aprobación histórica** | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` — **Aprobada** el 2026-10-21 mediante `approved: Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch`, con la aceptación expresa de las excepciones 5, 6 y 8. **Segunda de la ETAPA 10 (2/7)**; el avance pasó a **31/41 ≈ 76 %**. Root `terraform-datos` convergente 0/0/0 con 39 recursos: red privada sin NAT, RDS privada con TLS forzado y cifrado `aws/rds`, credenciales SQL en SSM `SecureString`, 8 alarmas de D-11 sin acciones, rol de D-20 y ejecutora privada de D-24; PITR real con integridad (RPO 180 s, RTO 774 s). **D-20 Resuelta**; **D-11 y D-19 seguían abiertas al cierre de Task031**. Solo infra; backend y frontend sin rama. [Ficha](../tasks/TASK-031-deploy-network-rds-ssm-cloudwatch.md) · [Reporte §52](../task-reports/TASK-031-report.md#52-aprobación-y-cierre-2026-10-21) |
 | **Task/030 — aprobación histórica** | `Task/030-Desplegar-Amazon-S3` — **Aprobada** el 2026-09-29 mediante `approved: Task/030-Desplegar-Amazon-S3`. **Primera de la ETAPA 10 (1/7)**; el avance pasa a **30/41 ≈ 73 %**. Bootstrap **D-06** en S3 con lock nativo, **EX-028-C7 Extinguida**, **D-08 Resuelta (MVP)**, bucket de medios productivo en `terraform-medios` **0/0/0 con drift 0**, `S3Storage` validado contra AWS real y **DEF-030-1/2/3** cerrados. **`B-016-1` sigue abierto.** Ramas en infra y backend; frontend sin rama. [Ficha](../tasks/TASK-030-deploy-amazon-s3.md) · [Reporte](../task-reports/TASK-030-report.md) |
 | **Task/029 — aprobación histórica** | `Task/029-Preparar-PostgreSQL-Produccion-en-RDS` — **Aprobada** el 2026-09-27 mediante `approved: Task/029-Preparar-PostgreSQL-Produccion-en-RDS`. **Cierra la ETAPA 09 (3/3)** y el avance pasa a **29/41 ≈ 71 %**. **D-22**, **D-23**, **D-24** y **D-10** quedan **Resueltas** y **EX-029-D13** **Aceptada y Vigente**; **D-12 sigue abierta**. Ejecutada en dos rondas en la misma rama. Solo en infra, creada desde `main` limpio en `d96d5d5` con `HEAD == main` verificado. **Cero recursos AWS, cero `apply`, cero secretos, cero cambios en Billing.** Dejó **D-22**, **D-23**, **D-24** y **D-10** **Resueltas** y **EX-029-D13** **Aceptada y Vigente**, con el presupuesto preliminar de **D-12**, que **sigue abierta**. **Las cuatro decisiones humanas quedaron resueltas por el usuario el mismo día:** región **us-east-2**; **EX-029-D13**, excepción acotada y fechada al sublímite AWS —**techo global de USD 20/mes intacto**—; créditos verificados **USD 120** con límite **2027-03-15**; y **se conserva el plan gratuito**, con la continuidad diferida a una decisión fechada. Consecuencia obligatoria: **D-10 incorpora una vía de salida fuera de la cuenta**, porque los *backups* administrados no sobreviven a su cierre (**R-47**). **No queda ninguna decisión humana pendiente en su alcance.** [Ficha](../tasks/TASK-029-prepare-production-postgresql-rds.md) · [Reporte](../task-reports/TASK-029-report.md) · [Decisiones](../architecture/production-postgresql-rds-decisions.md) |
-| **Próxima tarea prevista** | `Task/034-Desplegar-Cloudflare-Pages` — **Pendiente, no iniciada**. Solo después de cerrar Task033 y del flujo de normalización de [WORKFLOW §2.1](WORKFLOW.md). |
+| **Próxima tarea prevista** | `Task/035-Configurar-DNS` — **Pendiente, no iniciada**. Solo después de cerrar Task034 y del flujo de normalización de [WORKFLOW §2.1](WORKFLOW.md). |
 | **Avance global** | **33/41 ≈ 80 %** tras `Task/033` (2026-12-29). Las tareas de mantenimiento se computan por separado. |
 | **Correcciones heredadas Task020** | Observado el 2026-09-09: STAGE-06 tenía avance 0 %, README backend §3 describía Task010/ETAPA 03 y head 0002, y el Total de ROADMAP conservaba 18 / 44 %. Las tres contradicciones D preexistentes se corrigieron con autorización expresa durante el preflight; **B-020-3A** (D) y **B-020-3B** (C) en el reporte de Task019 también. **Todas resueltas.** No reabren Task019 ni Task019.1 |
 | **Defectos reales que destapó el baseline de Task020** | Medido el 2026-09-10 al resolver las dependencias en Linux, invisible hasta entonces: `anyio` 4.15.0 marcó obsoleto `anyio.abc.BlockingPortal`, que `starlette.testclient` sigue usando, y `pytest -W error` fallaba al recolectar; se acotó `anyio<4.15` con la medición escrita junto a la dependencia. Y `pip-audit` devolvió **3 vulnerabilidades con corrección publicada** en `httpx2` 2.10.0, una **HIGH** (CVE-2026-84382, CVSS 7.5): la tarea se detuvo y el usuario autorizó subir a 2.12.0. Ninguno de los dos afecta a la imagen de producción |
@@ -3465,8 +3472,8 @@ Distribución por estado:
 
 | Estado | Tareas |
 | --- | --- |
-| Pendiente | **8** — Task/034–Task/041 |
-| En progreso | **0** |
+| Pendiente | **7** — Task/035–Task/041 |
+| En progreso | **1** — Task/034 |
 | Lista para validación | **0** |
 | **Aprobada** | **33** |
 | Bloqueada | 0 |
@@ -3790,7 +3797,7 @@ existentes con controles explícitos:
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
 | `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | **Aprobada** (2026-12-27) |
 | `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | **Aprobada** (2026-12-29) |
-| `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
+| `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | En progreso |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |
 | `Task/036-Publicar-Primer-Contenido` | 10 | backend, frontend (+ infra si **D-24**/**R-44** lo requieren) | Pendiente |
 | `Task/037-Deploy-Automatico-Frontend` | 11 | frontend | Pendiente |
