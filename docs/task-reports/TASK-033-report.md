@@ -1,7 +1,7 @@
 # TASK-033 — Reporte de API Gateway
 
-**2026-12-29 (America/Guatemala). Task033 está Lista para validación.** La Lambda quedó actualizada y la
-API, creada y validada en AWS. **La API está cerrada** ([§14](#14-despliegue-y-validación-en-aws)). Están
+**2026-12-29 (America/Guatemala). Task033 está Aprobada** ([§15](#15-aprobación-de-task033)). La Lambda quedó
+actualizada y la API, creada y validada en AWS. **La API está cerrada** ([§14](#14-despliegue-y-validación-en-aws)). Están
 cumplidos 12 de los 13 criterios; el 13, el costo real, queda en seguimiento y no bloquea la aprobación
 ([§10.2](#102-criterios-de-aceptación)). Se desplegó con 13 hallazgos conocidos y sin corregir, que el
 usuario aceptó con vencimiento ([§13](#13-deuda-de-seguridad-aceptada)).
@@ -444,3 +444,38 @@ varió durante el despliegue. Task031 ya la documentó y Task040 la calibrará.
   [runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws).
 - **R-46 en AWS**, con once accesos fallidos que rotan una cabecera falsificada: Task036.
 - **Qué ve el visitante si la Lambda agota sus 20 ejecuciones.** No se llegó a dar.
+
+## 15. Aprobación de Task033
+
+El 2026-12-29 (America/Guatemala) el usuario escribió `approved: Task/033-Desplegar-API-Gateway`, como pide el
+[flujo de cierre](../project-management/WORKFLOW.md#3-aprobación-y-cierre). Quedan aprobados los hitos H-033-1
+a H-033-9. El avance pasa a **33/41 (≈ 80 %)** y la ETAPA 10, a **4/7 (≈ 57 %)**.
+
+La aprobación no autoriza ningún otro plan ni apply, y no cierra estos seguimientos:
+
+| Qué | Cuándo | Cómo |
+| --- | --- | --- |
+| Costo real, el criterio 13 | El 2026-12-31, antes de las 18:00 de Guatemala | [Runbook §6](../runbooks/task033-api-gateway.md#6-validar-en-aws) |
+| Los 13 hallazgos sin corregir | Vencen después del 2027-01-09 (Pillow) y del 2027-01-31 (Terraform y el provider) | [Procedimiento](../runbooks/adoptar-versiones-corregidas.md) |
+| Aviso por correo | En Task034, antes de dejar la API abierta | [Diseño §6.1](../architecture/task033-api-gateway-design.md#61-aviso-por-correo-requisito-de-task034) |
+| R-46 en AWS, con accesos fallidos reales | En Task036, cuando existan las tablas | [Diseño §7](../architecture/task033-api-gateway-design.md#7-r-46--saltos-de-proxy-de-confianza) |
+
+**Documentos corregidos al cerrar**, porque la aprobación los dejaba desfasados o ya lo estaban:
+
+- El [procedimiento para adoptar versiones corregidas](../runbooks/adoptar-versiones-corregidas.md) mandaba
+  integrarlas en la rama de Task033. Ahora solo parte de `main`.
+- El runbook explica en su [§1.3](../runbooks/task033-api-gateway.md#13-volver-a-desplegar-la-lambda) cómo se
+  despliega un ZIP posterior. Se comprobó con un plan sintético que el gate admite cambiar solo el ZIP, y que
+  bloquea si el contrato declara un ZIP anterior que no es el desplegado.
+- La tabla «Resumen de etapas» de [ROADMAP](../project-management/ROADMAP.md#resumen-de-etapas) seguía en 2/7
+  y 31/41 desde Task031.
+
+**Qué se conserva fuera de Git.** El resto de los temporales se retira, como pide
+[WORKFLOW §3.1](../project-management/WORKFLOW.md#31-limpieza-de-temporales).
+
+| Qué | Dónde |
+| --- | --- |
+| Variables, contrato y backend vigentes de la Lambda y de la API | `%LOCALAPPDATA%\PersonalBlog\application`, en `lambda` y `api` |
+| El ZIP desplegado | `%LOCALAPPDATA%\PersonalBlog\application\task033\evidencias`, la ruta que guarda el state |
+| Planes aplicados, revisiones y salidas completas | `%LOCALAPPDATA%\PersonalBlog\evidencia`, en un ZIP con su lista y sus hashes |
+| Guiones que ensayan y ejecutan el runbook | `%LOCALAPPDATA%\personal-blog-infra\pendientes\ensayo-task033` |

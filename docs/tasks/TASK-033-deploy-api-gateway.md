@@ -5,7 +5,7 @@
 | **Identificador / rama** | `Task/033-Desplegar-API-Gateway` |
 | **Nombre** | Entrada HTTP pública del backend con API Gateway |
 | **Etapa** | ETAPA 10 — Despliegue Cloud |
-| **Estado** | Lista para validación desde el 2026-12-29. Las tres fases están terminadas. La API existe en AWS, validada y **cerrada** |
+| **Estado** | **Aprobada** el 2026-12-29. Las tres fases están terminadas. La API existe en AWS, validada y **cerrada** |
 | **Repositorios involucrados** | personal-blog-infra, personal-blog-backend y personal-blog-frontend |
 | **Dependencias** | Task/032 aprobada |
 | **Rama base** | `main` |
@@ -223,11 +223,12 @@ comandos de despliegue, validación y reversión están en el
 ## 10. Evidencia esperada
 
 - Fase 1: el diseño y los resultados de §15.
-- Fase 2: el [reporte](../task-reports/TASK-033-report.md). Los scripts y las salidas completas están
-  en la carpeta ignorada `tmp/task033/`.
+- Fase 2: el [reporte](../task-reports/TASK-033-report.md). Los guiones y las salidas completas se
+  generaron en la carpeta ignorada `tmp/task033/`, que se retira al cerrar la tarea.
 - Fase 3: planes, hashes y comprobaciones en AWS, en el
   [reporte §14](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws). Los planes, el
-  state y las salidas completas están en la carpeta privada del runbook, fuera de Git.
+  state y las salidas completas quedan fuera de Git
+  ([reporte §15](../task-reports/TASK-033-report.md#15-aprobación-de-task033)).
 
 ## 11. Riesgos
 
@@ -383,6 +384,8 @@ que funcione antes de dejar la API abierta de forma permanente.
 
 | Campo | Valor |
 | --- | --- |
-| **Fecha de aprobación** | *(pendiente)* |
-| **Aprobado por** | *(pendiente — solo el usuario)* |
+| **Fecha de aprobación** | 2026-12-29 (America/Guatemala) |
+| **Aprobado por** | El usuario, con la expresión exacta |
 | **Expresión de aprobación** | `approved: Task/033-Desplegar-API-Gateway` |
+
+El [reporte §15](../task-reports/TASK-033-report.md#15-aprobación-de-task033) dice qué queda en seguimiento.

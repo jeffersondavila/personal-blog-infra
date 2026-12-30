@@ -17,7 +17,7 @@ Si falta una, no se prepara ni siquiera el plan.
 | 1 | Cero hallazgos fuera de la [excepción aprobada](#11-excepción-aprobada) | Lo exige el gate, sobre `pip-audit` y los tres escaneos de Trivy |
 | 2 | La excepción no ha vencido | Lo exige el gate |
 | 3 | Un ZIP construido dos veces con el mismo resultado | `comparar` y la verificación del paquete (§3.3) |
-| 4 | Las ramas de Task033 están publicadas y su CI pasó en el commit que se despliega | GitHub Actions |
+| 4 | Infra y backend están publicados y su CI pasó en el commit que se despliega | GitHub Actions |
 | 5 | Base de vulnerabilidades de Trivy vigente ese día | Lo exige el gate |
 | 6 | La cuenta sigue activa. El plan gratuito termina el 2027-03-15 (**R-47**) | `aws freetier get-account-plan-state --region us-east-1` |
 | 7 | La sesión de AWS dura lo que falta por hacer | `Test-Sesion` (§3.1), al empezar y antes de cada apply |
@@ -66,6 +66,24 @@ necesita la suya.
 bloqueará. Es lo previsto: se analiza el atributo y se ajusta el gate en un cambio revisado.
 Nunca se omite.
 
+### 1.3 Volver a desplegar la Lambda
+
+Un ZIP posterior, por ejemplo con Pillow corregido, repite los pasos [3](#3-preparar-la-ventana) y
+[4](#4-actualizar-la-lambda) con estas diferencias:
+
+| Dónde | Qué cambia |
+| --- | --- |
+| §1.1 y §1.2 | Hace falta otra autorización. La excepción se aprobó para Task033: si el gate todavía la necesita, usarla en otro despliegue lo decide el usuario |
+| §3.1 | `$Privado` es una carpeta nueva. `$Lambda` ya tiene las variables y el contrato de Task033 |
+| §3.4 | `zip_anterior_sha256` es el ZIP desplegado: `b3f16353c535c147425ded1d5395bc0ece40eadf4a5fe32fb3f5c1636d606b63` |
+| §4 | El plan ya no cambia `environment`, solo el ZIP |
+
+El paso [5](#5-crear-la-api) no se repite: la API ya existe y sigue llamando a la misma función.
+
+Hasta ese despliegue no se borra ni se mueve el ZIP actual,
+`%LOCALAPPDATA%\PersonalBlog\application\task033\evidencias\personal-blog-backend-lambda.zip`. El state guarda
+esa ruta, y cualquier plan de `terraform` lee el archivo.
+
 ## 2. Orden
 
 | Paso | Root | Cambio | Fase del gate |
@@ -87,8 +105,8 @@ desde `aws login`. Para renovarla se espera a que caduque la anterior, se cambia
 como último paso, se ejecuta `aws login --profile personal-blog --region us-east-2`.
 
 La carpeta privada está fuera de Git y hereda los permisos de `PersonalBlog`: solo tienen acceso su
-propietario y `SYSTEM`. `$Lambda` es la carpeta con el backend, las variables y el contrato con los que
-Task032 desplegó la función.
+propietario y `SYSTEM`. `$Lambda` es la carpeta con el backend, las variables y el contrato del último
+despliegue de la función. Durante Task033 eran los de Task032.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -687,7 +705,8 @@ comprobado el aviso por correo de las dos alarmas
 
 **Retirar la API. Destructivo: borra la API, su dirección, el registro de acceso y las alarmas.**
 Exige autorización con el plan delante. El gate no tiene una fase para esto: la revisión es
-humana. En una consola nueva se repiten antes §3.1, §3.2 y la línea de `$Variables` de §5.
+humana. En una consola nueva se repiten antes §3.1, §3.2 y la línea de `$Variables` de §5, con los dos
+archivos que quedaron en `$Custodia\api`: `api.tfvars` y `salidas-de-lambda.tfvars.json`.
 
 ```powershell
 aws logs filter-log-events --log-group-name /aws/apigateway/blog-prod-api --output json | Set-Content -Encoding utf8 "$Privado\registro-de-acceso.json"

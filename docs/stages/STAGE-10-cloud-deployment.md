@@ -3,11 +3,11 @@
 | Campo | Valor |
 | --- | --- |
 | **Número** | 10 |
-| **Estado** | En progreso — **3/7 aprobadas**. `Task/030` el 2026-09-29, `Task/031` el 2026-10-21 y `Task/032` el 2026-12-27 |
+| **Estado** | En progreso — **4/7 aprobadas**. `Task/030` el 2026-09-29, `Task/031` el 2026-10-21, `Task/032` el 2026-12-27 y `Task/033` el 2026-12-29 |
 | **Dependencias** | [ETAPA 09](STAGE-09-cloud-accounts.md) |
 | **Tareas** | 7 |
-| **Aprobadas** | 3 |
-| **Avance** | ≈ 43 % |
+| **Aprobadas** | 4 |
+| **Avance** | ≈ 57 % |
 | **Hito que completa** | Blog en línea y accesible por dominio propio. |
 
 ---
@@ -75,6 +75,9 @@ hallazgos conocidos de Pillow, Terraform y el provider, que quedan como
 [Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
 [Diseño](../architecture/task033-api-gateway-design.md) ·
 [Resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws).
+
+**2026-12-29 — Task033 Aprobada.** La etapa pasa a **4/7 ≈ 57 %** y el avance global, a **33/41 ≈ 80 %**.
+Siguiente: `Task/034`, **Pendiente y no iniciada**. [Registro de aprobación](../task-reports/TASK-033-report.md#15-aprobación-de-task033).
 
 ## Objetivo
 
@@ -185,7 +188,11 @@ laboratorio se corrige.
       métricas y `DescribeAlarms` de `blog-prod-*`, sin `logs:*` ni credenciales de larga vida. Explore
       con métricas reales de RDS: PASS.)*
 - [ ] La Lambda responde correctamente a través de API Gateway.
-- [ ] API Gateway tiene throttling configurado.
+      *(`Task/033`, aprobada el 2026-12-29: `/health` da 200 por HTTPS y el panel sin sesión, 401. Faltan
+      las rutas que leen la base, que dan 500 hasta que `Task/036` cree las tablas.)*
+- [x] API Gateway tiene throttling configurado.
+      *(`Task/033`, aprobada el 2026-12-29: 10 peticiones por segundo con ráfagas de 20, y límites propios
+      en el login, `/health` y el sitemap. En AWS, 15 de 20 peticiones simultáneas recibieron 429.)*
 - [ ] El frontend está publicado en Cloudflare Pages y consume el API real.
 - [ ] El dominio resuelve por HTTPS con certificado válido.
 - [ ] Existe contenido real publicado y visible en el sitio.

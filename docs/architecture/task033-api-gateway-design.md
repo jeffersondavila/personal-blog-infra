@@ -3,8 +3,8 @@
 **Aprobado el 2026-12-27 (America/Guatemala)**, con sus 13 decisiones y cuatro
 precisiones del usuario ([§15](#15-decisiones-aprobadas)). **Desplegado y validado en AWS el
 2026-12-29**, con las [condiciones de §12](#12-condiciones-y-orden-del-despliegue); la API quedó
-cerrada ([resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws)). Nada de
-esto aprueba `Task/033-Desplegar-API-Gateway`.
+cerrada ([resultados](../task-reports/TASK-033-report.md#14-despliegue-y-validación-en-aws)). El usuario
+aprobó la tarea ese mismo día ([registro](../task-reports/TASK-033-report.md#15-aprobación-de-task033)).
 
 ## 1. Resumen
 

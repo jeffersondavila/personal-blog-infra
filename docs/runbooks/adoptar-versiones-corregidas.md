@@ -6,13 +6,11 @@ oficial corregida de las tres. El 2026-12-29 el usuario aprobó desplegar Task03
 [deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033) que deja esa decisión, y sin ellas
 CI falla cuando venzan las [aceptaciones de S-09](../architecture/s09-aceptaciones-temporales.md).
 
-Los comandos son para Git Bash. Cada sección dice desde qué repositorio se ejecutan. Este documento
-y el comando de §1 están en la rama `Task/033-Desplegar-API-Gateway` de infra hasta que se fusione.
-Las ramas de mantenimiento nacen de `main` y no los tienen.
+Los comandos son para Git Bash. Cada sección dice desde qué repositorio se ejecutan.
 
 ## 1. Comprobar si ya salieron
 
-Desde `personal-blog-infra`, en la rama de Task033:
+Desde `personal-blog-infra`:
 
 ```bash
 python -B scripts/security/versiones_corregidas.py
@@ -40,12 +38,11 @@ muestra al usuario.**
 ## 2. Orden
 
 1. Cada versión se adopta cuando sale, sin esperar a las demás.
-2. Cada una va en una rama de mantenimiento creada desde `main` actualizado, nunca en la de Task033.
-   Pillow, en `personal-blog-backend`. Terraform y el provider, en `personal-blog-infra`, y en la
-   misma rama si ya están los dos, porque cambian los mismos archivos.
+2. Cada una va en una rama de mantenimiento creada desde `main` actualizado. Pillow, en
+   `personal-blog-backend`. Terraform y el provider, en `personal-blog-infra`, y en la misma rama si ya
+   están los dos, porque cambian los mismos archivos.
 3. La versión nueva y la retirada de su aceptación van en el mismo commit. Por separado, CI falla.
-4. El usuario fusiona el PR. Con el CI de `main` en verde, se normaliza `main` en `dev`. Si Task033 no
-   está fusionada todavía, se integra `main` en su rama ([§5](#5-integrar-en-task033)).
+4. El usuario fusiona el PR. Con el CI de `main` en verde, se normaliza `main` en `dev`.
 5. Con cada versión se retira también su parte de la excepción de despliegue
    ([§4.2](#42-cambiar-los-archivos)). Con las tres, se borra entera.
 6. Desplegar en AWS la versión nueva es otra operación, con su autorización
@@ -155,7 +152,7 @@ Las sumas son las de los ZIP oficiales, tal como aparecen en `SHA256SUMS`.
 | `.terraform.lock.hcl` de los siete roots | — | El mismo archivo en todos ([§4.3](#43-generar-el-lock-del-provider)) |
 | `security/vulnerability-baseline.json` | Entrada `terraform` | Entrada `provider-aws` |
 | `tests/security/test_vulnerability_gate.py` | Quitar `terraform` de `ACEPTADAS_EL_2026_12_27` y del recuento | Quitar `provider-aws` de los dos sitios, y `PROVIDER_FIJADO` |
-| `scripts/lambda_gate/excepcion.py` y `tests/lambda_gate/test_excepcion.py`, si están en `main` | Quitar la entrada `terraform` y sus casos | Quitar la entrada `provider` y sus casos |
+| `scripts/lambda_gate/excepcion.py` y `tests/lambda_gate/test_excepcion.py` | Quitar la entrada `terraform` y sus casos | Quitar la entrada `provider` y sus casos |
 
 Si no queda ninguna entrada en la excepción, se borran esos dos archivos. En `gate.py`, las dos llamadas
 a `admitir_en_…` se cambian por un `require` con el código que ya usaban: `TRIVY_ACCIONABLES` y
@@ -217,37 +214,30 @@ done
 
 Todo debe terminar en `OK` o `0 failed`. El CI de infra repite las pruebas y los escaneos en Linux.
 
-## 5. Integrar en Task033
+## 5. Comprobar antes de desplegar con ellas
 
-En `personal-blog-infra` y `personal-blog-backend`, después de cada fusión y con `main` y `dev`
-normalizados:
+Con la versión nueva en `main` y antes de preparar un despliegue:
 
-```bash
-git switch Task/033-Desplegar-API-Gateway
-git merge --no-ff origin/main            # merge normal, sin rebase ni force push
-```
-
-El frontend no usa estas versiones. Con las tres integradas:
-
-1. Repetir [§4.4](#44-comprobar) en infra y la suite completa en el backend. El comando de §1 debe
-   responder con el código 0.
+1. Repetir [§4.4](#44-comprobar) en infra y la suite completa en el backend.
 2. Repetir el ciclo completo de Floci, sin otro trabajo pesado a la vez:
    `python scripts/laboratorio/laboratorio.py --modo local ciclo --lambda-zip <ZIP>`.
 3. Repetir contra Floci los pasos 4 y 5 del [runbook de Task033](task033-api-gateway.md) y pasar sus
    planes por el gate. Una versión nueva del provider puede añadir atributos, y el gate los bloquea
-   hasta analizarlos en un cambio revisado.
-4. Publicar las ramas y esperar el CI en verde.
+   hasta analizarlos en un cambio revisado. Los guiones de ese ensayo están en
+   `%LOCALAPPDATA%\personal-blog-infra\pendientes\ensayo-task033`.
 
-Cuando las tres estén en `main`, el comando de §1 y sus pruebas ya no hacen falta y se pueden borrar.
-Tampoco el Terraform, el espejo del provider y la evidencia de las versiones anteriores:
+Cuando las tres estén en `main`, el comando de §1 responde con el código 0. Ni él ni sus pruebas hacen
+falta ya, y se pueden borrar. Tampoco el Terraform, el espejo del provider y la evidencia de las versiones
+anteriores:
 `%LOCALAPPDATA%\personal-blog-infra\LEEME.md` dice qué retirar con cada una.
 
 ## 6. Lo que queda después
 
 Terraform y el provider son herramientas del operador: adoptarlos no cambia nada en AWS. Pillow va
 dentro de la Lambda, así que la función sigue con la versión anterior hasta que se despliegue un ZIP
-nuevo. Es el paso 4 del [runbook de Task033](task033-api-gateway.md#4-actualizar-la-lambda), con sus
-evidencias (§3.3), el gate en cero hallazgos y la autorización expresa del usuario.
+nuevo. Son los pasos 3 y 4 del [runbook de Task033](task033-api-gateway.md#4-actualizar-la-lambda), con los
+cambios de su [§1.3](task033-api-gateway.md#13-volver-a-desplegar-la-lambda), el gate aprobado y la
+autorización expresa del usuario.
 
 ## 7. Qué se ensayó
 
