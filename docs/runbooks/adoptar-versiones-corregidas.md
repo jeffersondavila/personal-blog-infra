@@ -1,9 +1,10 @@
 # Adoptar las versiones corregidas de Pillow, Terraform y el provider de AWS
 
 **Preparado y ensayado el 2026-12-28 (America/Guatemala).** Ese día no había ninguna versión
-oficial corregida de las tres. Task033 no puede desplegar sin ellas: su
-[gate](task033-api-gateway.md#1-condiciones-de-entrada) exige cero hallazgos y no usa las
-[aceptaciones temporales de S-09](../architecture/s09-aceptaciones-temporales.md).
+oficial corregida de las tres. El 2026-12-29 el usuario aprobó desplegar Task033 sin esperarlas, con una
+[excepción que vence](task033-api-gateway.md#11-excepción-aprobada). Adoptarlas sigue pendiente: es la
+[deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033) que deja esa decisión, y sin ellas
+CI falla cuando venzan las [aceptaciones de S-09](../architecture/s09-aceptaciones-temporales.md).
 
 Los comandos son para Git Bash. Cada sección dice desde qué repositorio se ejecutan. Este documento
 y el comando de §1 están en la rama `Task/033-Desplegar-API-Gateway` de infra hasta que se fusione.
@@ -43,9 +44,12 @@ muestra al usuario.**
    Pillow, en `personal-blog-backend`. Terraform y el provider, en `personal-blog-infra`, y en la
    misma rama si ya están los dos, porque cambian los mismos archivos.
 3. La versión nueva y la retirada de su aceptación van en el mismo commit. Por separado, CI falla.
-4. El usuario fusiona el PR. Con el CI de `main` en verde, se normaliza `main` en `dev` y se integra
-   `main` en Task033 ([§5](#5-integrar-en-task033)).
-5. Con las tres adoptadas, sigue el despliegue ([§6](#6-lo-que-queda-después)).
+4. El usuario fusiona el PR. Con el CI de `main` en verde, se normaliza `main` en `dev`. Si Task033 no
+   está fusionada todavía, se integra `main` en su rama ([§5](#5-integrar-en-task033)).
+5. Con cada versión se retira también su parte de la excepción de despliegue
+   ([§4.2](#42-cambiar-los-archivos)). Con las tres, se borra entera.
+6. Desplegar en AWS la versión nueva es otra operación, con su autorización
+   ([§6](#6-lo-que-queda-después)).
 
 | Vence después del (UTC) | Consecuencia |
 | --- | --- |
@@ -95,8 +99,8 @@ todo eso en Linux, escanea la imagen y construye dos veces el paquete de Lambda.
 La 13.1.0 anuncia otro método por defecto para reducir colores. No afecta a las miniaturas: la
 aplicación no usa `quantize` ni convierte a paleta.
 
-En `personal-blog-infra`, el documento de aceptaciones se actualiza en su siguiente rama de
-mantenimiento, no en la de Task033.
+En `personal-blog-infra`, el documento de aceptaciones y la entrada `lock` de la excepción
+([§4.2](#42-cambiar-los-archivos)) se actualizan en su siguiente rama de mantenimiento.
 
 ## 4. Terraform y el provider
 
@@ -151,6 +155,12 @@ Las sumas son las de los ZIP oficiales, tal como aparecen en `SHA256SUMS`.
 | `.terraform.lock.hcl` de los siete roots | — | El mismo archivo en todos ([§4.3](#43-generar-el-lock-del-provider)) |
 | `security/vulnerability-baseline.json` | Entrada `terraform` | Entrada `provider-aws` |
 | `tests/security/test_vulnerability_gate.py` | Quitar `terraform` de `ACEPTADAS_EL_2026_12_27` y del recuento | Quitar `provider-aws` de los dos sitios, y `PROVIDER_FIJADO` |
+| `scripts/lambda_gate/excepcion.py` y `tests/lambda_gate/test_excepcion.py`, si están en `main` | Quitar la entrada `terraform` y sus casos | Quitar la entrada `provider` y sus casos |
+
+Si no queda ninguna entrada en la excepción, se borran esos dos archivos. En `gate.py`, las dos llamadas
+a `admitir_en_…` se cambian por un `require` con el código que ya usaban: `TRIVY_ACCIONABLES` y
+`PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS`. Mientras la excepción y S-09 no coincidan, la prueba
+`test_la_lista_es_exactamente_la_que_acepta_s09` falla.
 
 En cada entrada del baseline:
 
@@ -234,14 +244,10 @@ Tampoco el Terraform, el espejo del provider y la evidencia de las versiones ant
 
 ## 6. Lo que queda después
 
-Todo está en el [runbook de Task033](task033-api-gateway.md). Cada plan y cada apply necesitan la
-autorización expresa del usuario.
-
-1. Construir dos veces el ZIP nuevo y reunir las evidencias (§3.3).
-2. Ejecutar el gate sin fase, con cero hallazgos (§3.5).
-3. Plan de la Lambda, gate, apply y comprobación (§4).
-4. Plan de la API, gate, apply y segundo plan (§5).
-5. Validar en AWS, cerrar la API y leer el costo (§6 y §7).
+Terraform y el provider son herramientas del operador: adoptarlos no cambia nada en AWS. Pillow va
+dentro de la Lambda, así que la función sigue con la versión anterior hasta que se despliegue un ZIP
+nuevo. Es el paso 4 del [runbook de Task033](task033-api-gateway.md#4-actualizar-la-lambda), con sus
+evidencias (§3.3), el gate en cero hallazgos y la autorización expresa del usuario.
 
 ## 7. Qué se ensayó
 

@@ -1,5 +1,5 @@
-# PLANTILLA NO OPERATIVA. Valores aprobados en Task033; el despliegue sigue bloqueado
-# y exige el gate en cero hallazgos y autorizacion expresa. Misma topologia que local.
+# PLANTILLA NO OPERATIVA. Valores aprobados en Task033. Se despliega solo con las
+# condiciones de docs/runbooks/task033-api-gateway.md, seccion 1. Misma topologia que local.
 region        = "us-east-2"
 cuenta        = "REPLACE_WITH_VERIFIED_ACCOUNT"
 laboratorio   = false

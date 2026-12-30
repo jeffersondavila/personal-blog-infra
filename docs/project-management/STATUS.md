@@ -1,5 +1,16 @@
 # STATUS — Estado del proyecto Blog Personal
 
+**2026-12-29 (America/Guatemala) — Task033 En progreso, despliegue autorizado.**
+El usuario aceptó desplegar la API con los hallazgos conocidos de Pillow, Terraform y
+el provider de AWS, sin esperar versiones corregidas. Autorizó los dos planes y sus
+applies, solo si se cumplen las
+[condiciones del runbook](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada).
+El gate admite esos 13 hallazgos exactos, solo en esta tarea y hasta su vencimiento.
+**No están corregidos:** quedan como [deuda](#deuda-de-seguridad-de-task033). Avance
+sin cambios: **32/41**, ETAPA 10 **3/7**; **1 En progreso y 8 Pendientes**.
+[Decisiones](../architecture/task033-api-gateway-design.md#151-decisiones-del-2026-12-29) ·
+[Reporte](../task-reports/TASK-033-report.md).
+
 **2026-12-28 (America/Guatemala) — Task033 En progreso, fase offline terminada.**
 Los recursos de API Gateway, las dos fases nuevas del gate, el runbook y el límite de
 imágenes de 4 MiB están implementados y probados sin AWS. Con los informes reales de
@@ -45,6 +56,24 @@ la reserva de la prueba. D-12 queda fijada para la operación inicial.
 Task040 recibe la observación prolongada y las pruebas de capacidad.
 S-09 conserva los 14 HIGH locales bajo mantenimiento posterior.
 [Validación final](../task-reports/TASK-032-report.md#22-validación-final-de-task032).
+
+## Deuda de seguridad de Task033
+
+El 2026-12-29 el usuario aceptó el riesgo de estos 13 hallazgos para desplegar la API.
+Siguen sin corregir.
+
+| Hallazgos | Riesgo | Responsable | Vence después del (UTC) | Corrección |
+| --- | --- | --- | --- | --- |
+| **Pillow 13.0.0**, dentro de la Lambda: CVE-2026-137940, MEDIUM | Una división o un módulo de `ImageMath` puede terminar el proceso. La aplicación no usa `ImageMath` | Propietario del proyecto | 2027-01-09. Revisión el 2027-01-02 | Pillow 13.1.0, un ZIP nuevo y su despliegue |
+| **Terraform 1.17.1**, en el equipo del operador y en CI: 6 HIGH | Una respuesta de red o un archivo manipulados pueden agotar CPU o memoria o cerrar el programa. Con un proxy `https://`, el proxy podría ver una petición; aquí no se usa ninguno | Propietario del proyecto | 2027-01-31. Revisión el 2027-01-15 | Versión oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2, o posteriores |
+| **Provider de AWS 6.72.0**, en los mismos sitios: 6 HIGH | El mismo que Terraform | Propietario del proyecto | 2027-01-31. Revisión el 2027-01-15 | Versión oficial con Go 1.27.5 y `x/net` 0.64.0, o posteriores |
+
+- Al vencer, el gate bloquea cualquier despliegue nuevo y CI falla. **Lo ya desplegado no
+  cambia:** la Lambda sigue con Pillow 13.0.0 hasta que se despliegue un ZIP corregido.
+- Prorrogar una fecha exige otra decisión del propietario.
+- Lista exacta: [`excepcion.py`](../../scripts/lambda_gate/excepcion.py). Riesgo de cada CVE:
+  [aceptaciones de S-09](../architecture/s09-aceptaciones-temporales.md#riesgo-de-cada-cve).
+  Cómo corregirlos: [procedimiento](../runbooks/adoptar-versiones-corregidas.md).
 
 ## Registro de Task032 hasta la iteración 14
 
@@ -928,7 +957,7 @@ Ninguna prueba local acredita federación ni autorización real.
 
 | Campo | Valor |
 | --- | --- |
-| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **En progreso**. Diseño **aprobado el 2026-12-27** y fase offline terminada el 2026-12-28; sin operaciones en AWS y con el despliegue bloqueado. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) · [Reporte](../task-reports/TASK-033-report.md) |
+| **Tarea en ejecución** | `Task/033-Desplegar-API-Gateway` — **En progreso**. Diseño **aprobado el 2026-12-27**, fase offline terminada el 2026-12-28 y despliegue **autorizado con condiciones el 2026-12-29**. [Ficha](../tasks/TASK-033-deploy-api-gateway.md) · [Diseño](../architecture/task033-api-gateway-design.md) · [Reporte](../task-reports/TASK-033-report.md) |
 | **Deuda de índice urllib3** | **DT-030-URLLIB3 — abierta**. Fecha global congelada, excepción temporal por paquete con `--exclude-newer-package` y `--upgrade-package`. Propietario: mantenimiento de dependencias del backend. Retirar cuando la fecha global admita naturalmente urllib3 **2.8.0 o superior compatible**, con ambos locks reproducibles sin la excepción y gates existentes en verde. [Criterio completo](../architecture/non-functional-requirements.md#71-deuda-viva-dt-030-urllib3). |
 | **Etapa actual** | **ETAPA 10 — Despliegue Cloud — En progreso, 3/7 aprobadas (≈ 43 %)** tras `Task/032`. ETAPA 09 **Completada 3/3** por Task/029. |
 | **Mantenimiento anterior (historia)** | Task/027.1 aprobado el 2026-09-21; consolidación en Task/027 y cierre postmerge comunicados por el usuario. No cuenta entre las 41. Git/GitHub son la fuente viva. |
@@ -3418,7 +3447,7 @@ Distribución por estado:
 | Estado | Tareas |
 | --- | --- |
 | Pendiente | **8** — Task/034–Task/041 |
-| En progreso | **1** — Task/033, fase offline terminada y despliegue bloqueado |
+| En progreso | **1** — Task/033, despliegue autorizado con condiciones |
 | Lista para validación | **0** |
 | **Aprobada** | **32** |
 | Bloqueada | 0 |
@@ -3741,7 +3770,7 @@ existentes con controles explícitos:
 | `Task/030-Desplegar-Amazon-S3` | 10 | infra, backend (DEF-030-1) | **Aprobada** (2026-09-29) |
 | `Task/031-Desplegar-Red-RDS-SSM-y-CloudWatch` | 10 | infra | **Aprobada** (2026-10-21) |
 | `Task/032-Desplegar-AWS-Lambda` | 10 | infra y backend (ZIP, SSM y guardas) | **Aprobada** (2026-12-27) |
-| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | En progreso — fase offline terminada, despliegue bloqueado |
+| `Task/033-Desplegar-API-Gateway` | 10 | infra, backend, frontend | En progreso — despliegue autorizado con condiciones |
 | `Task/034-Desplegar-Cloudflare-Pages` | 10 | infra, frontend | Pendiente |
 | `Task/035-Configurar-DNS` | 10 | infra | Pendiente |
 | `Task/036-Publicar-Primer-Contenido` | 10 | backend, frontend (+ infra si **D-24**/**R-44** lo requieren) | Pendiente |

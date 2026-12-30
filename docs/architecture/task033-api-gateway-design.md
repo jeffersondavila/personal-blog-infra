@@ -1,9 +1,10 @@
 # Task033 — Diseño de API Gateway
 
 **Aprobado el 2026-12-27 (America/Guatemala)**, con sus 13 decisiones y cuatro
-precisiones del usuario ([§15](#15-decisiones-aprobadas)). La aprobación autoriza la
-implementación offline. No aprueba `Task/033-Desplegar-API-Gateway` ni su despliegue, que
-sigue bloqueado por las [condiciones de §12](#12-condiciones-y-orden-del-despliegue).
+precisiones del usuario ([§15](#15-decisiones-aprobadas)), para implementarlo offline. El
+2026-12-29 el usuario autorizó además el despliegue, con las
+[condiciones de §12](#12-condiciones-y-orden-del-despliegue). Ninguna de las dos cosas aprueba
+`Task/033-Desplegar-API-Gateway`.
 
 ## 1. Resumen
 
@@ -15,8 +16,8 @@ sigue bloqueado por las [condiciones de §12](#12-condiciones-y-orden-del-despli
 - El registro de acceso no guarda direcciones IP, rutas concretas, cabeceras ni cookies.
 - R-46 se resuelve con **0 saltos** de confianza, demostrado con pruebas.
 - El costo bruto de un mes de 744 h pasa de USD 33.17 a **USD 33.51**. El máximo es 35.
-- El gate gana dos fases, `api` y `actualizacion-lambda`, con la misma exigencia de cero
-  hallazgos.
+- El gate gana dos fases, `api` y `actualizacion-lambda`. Exigen cero hallazgos fuera de una
+  [excepción aprobada](#151-decisiones-del-2026-12-29) para 13 ya conocidos.
 - La API no se queda abierta de forma permanente hasta que Task034 tenga un aviso por correo
   que funcione.
 
@@ -236,7 +237,7 @@ evento sintético, frente a un máximo de 6 291 456 bytes:
 
 Una imagen de entre 4,5 y 5 MiB fallaría con un error de red que el panel no sabe explicar. El
 límite baja a **4 MiB** en el backend y en el panel, con un mensaje claro y pruebas en los dos
-repositorios. Entrará en el mismo ZIP que Pillow 13.1.0, cuya actualización es un cambio aparte.
+repositorios, y entra en el ZIP que despliega esta tarea. Actualizar Pillow es un cambio aparte.
 
 ## 10. Costo
 
@@ -267,10 +268,15 @@ Las fases anteriores (`red`, `aplicacion` y `reparacion-iam`) solo admiten las a
 corrección que ya se aplicaron, y no cambian. Ninguna cubre `terraform-api` ni una
 actualización de la Lambda.
 
-**Requisitos comunes, sin cambios:** ZIP reproducible, cero hallazgos de `pip-audit`, cero HIGH
-o CRITICAL con corrección en el ZIP, en Terraform y en el provider, y base de Trivy vigente. El
-gate no lee las aceptaciones de S-09. Hoy las dos fases nuevas quedarían bloqueadas por Pillow,
-Terraform y el provider.
+**Requisitos comunes:** ZIP reproducible, cero hallazgos de `pip-audit`, cero HIGH o CRITICAL con
+corrección en el ZIP, en Terraform y en el provider, y base de Trivy vigente.
+
+**Excepción del 2026-12-29 (DH-033-14).** Solo en las dos fases nuevas pasan los 13 hallazgos
+conocidos de Pillow, Terraform y el provider. Están escritos uno a uno en
+[`excepcion.py`](../../scripts/lambda_gate/excepcion.py), con el SHA-256 de su artefacto y su último
+día. Además, S-09 debe seguir aceptándolos: retirar allí una aceptación la retira también aquí, pero
+ampliar S-09 no amplía la excepción. Cualquier otro hallazgo bloquea, y las fases anteriores siguen
+exigiendo cero.
 
 **Fase `api`: primera creación de `terraform-api`.**
 
@@ -294,28 +300,24 @@ Terraform y el provider.
 - Se admiten dos variables más: `BLOG_TRUSTED_PROXY_HOP_COUNT` y `BLOG_ADMIN_ALLOWED_ORIGINS`.
 
 También se amplía la base común. Las huellas de fuentes incluyen `terraform-api` y `api_http`,
-y la versión y el lock se comprueban en los tres roots. Una prueba demuestra que un hallazgo
-aceptado en S-09 sigue bloqueando el gate. Los cambios posteriores de la API, como el dominio o
+y la versión y el lock se comprueban en los tres roots. Las pruebas demuestran que un hallazgo
+aceptado en S-09, pero fuera de la excepción, sigue bloqueando el gate. Los cambios posteriores de la API, como el dominio o
 el aviso por correo, necesitarán su propia fase en la tarea que los haga.
 
 ## 12. Condiciones y orden del despliegue
 
-Nada de esto está autorizado todavía. Antes de cualquier plan hacen falta:
+Autorizado el 2026-12-29 (DH-033-14 y DH-033-15). Las condiciones exactas de cada plan y de cada
+apply están en el [runbook §1](../runbooks/task033-api-gateway.md#1-condiciones-de-entrada).
 
-1. Terraform oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2 o
-   posteriores.
-2. Provider de AWS oficial con Go 1.27.5 y `x/net` 0.64.0 o posteriores.
-3. Pillow 13.1.0 y un ZIP nuevo.
-4. El gate con cero hallazgos. Las [aceptaciones temporales de
-   S-09](s09-aceptaciones-temporales.md) no cuentan y no se amplían para desplegar.
-5. Autorización expresa del usuario para cada plan y para cada apply.
+Hasta ese día se exigían versiones oficiales corregidas de Terraform, del provider y de Pillow, y una
+autorización para cada plan y cada apply. Las decisiones del usuario sustituyen esas dos reglas **solo
+para los dos applies de esta tarea**.
 
 Orden:
 
-1. **Lambda.** Plan, gate `actualizacion-lambda`, autorización, apply y comprobación de
-   `/health` y `/ready` por invocación directa. Va primero para no publicar una función con
-   vulnerabilidades conocidas.
-2. **API.** Plan, gate `api`, autorización, apply y un segundo plan sin cambios.
+1. **Lambda.** Plan, gate `actualizacion-lambda`, apply y comprobación de `/health` y `/ready` por
+   invocación directa. Va primero para que la API publique el ZIP revisado y no el anterior.
+2. **API.** Plan, gate `api`, apply y un segundo plan sin cambios.
 3. **Validación en AWS.** `/health` responde 200; las rutas cerradas responden 404 sin ejecutar
    la Lambda; una ráfaga corta recibe 429; el registro contiene solo los campos aprobados; la API
    se cierra y se reabre.
@@ -332,7 +334,7 @@ fecha, antes hay que decidir la continuidad de la cuenta.
 | Abuso, gasto o error grave | `aws apigatewayv2 update-api --api-id <id> --disable-execute-api-endpoint` | La API deja de responder. No toca la Lambda ni los datos, y no necesita Terraform ni el gate |
 | Reabrir | El mismo comando con `--no-disable-execute-api-endpoint` | Vuelve a lo que declara Terraform |
 | Retirar la API | `destroy` solo de `terraform-api`, con el plan revisado y el registro exportado antes | La Lambda queda privada, como hoy |
-| Falla la Lambda actualizada | Cerrar la API y corregir con un ZIP nuevo | Se vuelve a un ZIP anterior solo si ese día también tiene cero hallazgos. El actual lleva Pillow 13.0.0 y no los tendría |
+| Falla la Lambda actualizada | Cerrar la API y corregir con un ZIP nuevo | Se vuelve a un ZIP anterior solo si ese día tiene cero hallazgos. El de Task032 lleva Pillow 13.0.0 y no los tendría: la excepción de §11 no lo cubre |
 
 Cada acción exige la orden del usuario en ese momento. El cierre de emergencia no pasa por el
 gate porque solo reduce la exposición, y así no depende de que Terraform esté libre de
@@ -384,6 +386,17 @@ Precisiones del usuario:
   reabrirla, y el permiso IAM mínimo.
 - **D.** El cambio a 4 MiB lleva un mensaje claro en el panel y pruebas en ambos repositorios. Esa
   rama no modifica Pillow ni las aceptaciones de S-09.
+
+### 15.1 Decisiones del 2026-12-29
+
+| ID | Decisión | Aprobado |
+| --- | --- | --- |
+| DH-033-14 | Riesgo de los hallazgos conocidos | Se acepta para desplegar Task033 con Pillow 13.0.0, Terraform 1.17.1 y el provider 6.72.0. Solo los hallazgos que S-09 ya aceptaba, exactos, en las dos fases de esta tarea y sin ampliar sus vencimientos: 2027-01-09 para Pillow y 2027-01-31 para los otros dos. Sustituye la exigencia de versiones corregidas |
+| DH-033-15 | Autorización de los dos applies | Leer AWS, generar los dos planes del runbook y aplicarlos sin otra confirmación, solo si se cumplen todas las condiciones de su [§1.2](../runbooks/task033-api-gateway.md#12-autorización). Sustituye, solo para esos dos applies, la autorización de cada uno por separado |
+| DH-033-16 | Costo real | Seguimiento a los dos días del despliegue. No bloquea la aprobación de la tarea ni se da por cumplido antes |
+
+S-09 y sus aceptaciones no cambian. Aceptar el riesgo no corrige los hallazgos: quedan como
+[deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033).
 
 ## 16. Sin verificar
 

@@ -64,8 +64,11 @@ en dos AZ, a RDS mediante TLS y a S3. Task033 sigue pendiente.
 [Aprobación de Task032](../task-reports/TASK-032-report.md#23-aprobación-de-task032).
 
 **2026-12-28 — Task033 En progreso, fase offline terminada.** El usuario aprobó el diseño de
-API Gateway el 2026-12-27 y la implementación está probada sin AWS. No hay operaciones en AWS y
-el despliegue sigue bloqueado.
+API Gateway el 2026-12-27 y la implementación está probada sin AWS.
+
+**2026-12-29 — Despliegue de Task033 autorizado con condiciones.** El usuario aceptó desplegar con los
+hallazgos conocidos de Pillow, Terraform y el provider, que quedan como
+[deuda](../project-management/STATUS.md#deuda-de-seguridad-de-task033).
 [Ficha](../tasks/TASK-033-deploy-api-gateway.md) ·
 [Diseño](../architecture/task033-api-gateway-design.md) ·
 [Reporte](../task-reports/TASK-033-report.md).

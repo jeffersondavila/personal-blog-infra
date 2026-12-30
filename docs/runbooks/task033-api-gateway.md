@@ -1,9 +1,8 @@
 # Task033 — Desplegar, validar y revertir API Gateway
 
-**Preparado offline el 2026-12-27 (America/Guatemala). Nada de este documento se ha
-ejecutado en AWS.** El despliegue sigue bloqueado por las condiciones de
-[§1](#1-condiciones-de-entrada). [§10](#10-qué-se-ha-probado-y-dónde) dice qué comandos se
-probaron y dónde.
+**Preparado offline el 2026-12-27 (America/Guatemala).** El 2026-12-29 el usuario autorizó el
+despliegue con las condiciones de [§1](#1-condiciones-de-entrada).
+[§10](#10-qué-se-ha-probado-y-dónde) dice qué comandos se probaron y dónde.
 
 Publica la Lambda de Task032 mediante API Gateway, según el
 [diseño aprobado](../architecture/task033-api-gateway-design.md). Para una urgencia con la API
@@ -15,16 +14,50 @@ Si falta una, no se prepara ni siquiera el plan.
 
 | # | Condición | Cómo se comprueba |
 | --- | --- | --- |
-| 1 | Terraform oficial con Go 1.26.12 o 1.27.5, `x/net` 0.64.0 y `klauspost/compress` 1.20.2 o posteriores | Trivy sobre el binario oficial: cero HIGH o CRITICAL con corrección |
-| 2 | Provider de AWS oficial con Go 1.27.5 y `x/net` 0.64.0 o posteriores | Igual |
-| 3 | Pillow 13.1.0 en el lock del backend y un ZIP nuevo, construido dos veces con el mismo resultado | `pip-audit` sin hallazgos y verificación del paquete |
-| 4 | Las tres versiones nuevas ya están en `main`, las ramas de Task033 integran ese `main` y el CI pasó | [Procedimiento de adopción](adoptar-versiones-corregidas.md) completo |
-| 5 | Base de vulnerabilidades de Trivy vigente ese día | El gate lo exige con `--revision` |
+| 1 | Cero hallazgos fuera de la [excepción aprobada](#11-excepción-aprobada) | Lo exige el gate, sobre `pip-audit` y los tres escaneos de Trivy |
+| 2 | La excepción no ha vencido | Lo exige el gate |
+| 3 | Un ZIP construido dos veces con el mismo resultado | `comparar` y la verificación del paquete (§3.3) |
+| 4 | Las ramas de Task033 están publicadas y su CI pasó en el commit que se despliega | GitHub Actions |
+| 5 | Base de vulnerabilidades de Trivy vigente ese día | Lo exige el gate |
 | 6 | La cuenta sigue activa. El plan gratuito termina el 2027-03-15 (**R-47**) | `aws freetier get-account-plan-state --region us-east-1` |
-| 7 | Autorización expresa del usuario para cada plan y, después, para cada apply | Por escrito, con el SHA-256 del plan |
+| 7 | La sesión de AWS dura lo que falta por hacer | `Test-Sesion` (§3.1), al empezar y antes de cada apply |
+| 8 | Autorización del usuario | [§1.2](#12-autorización) |
 
-Las aceptaciones temporales de S-09 no cuentan y no se amplían para desplegar. Un CI en verde
-tampoco autoriza nada.
+Un CI en verde no autoriza nada.
+
+### 1.1 Excepción aprobada
+
+El 2026-12-29 el usuario aceptó desplegar Task033 con 13 hallazgos conocidos y **sin corregir**. Son los
+que S-09 ya aceptaba en CI:
+
+| Dónde | Hallazgos | Último día (UTC) |
+| --- | --- | --- |
+| `requirements.lock` del backend: Pillow 13.0.0 | CVE-2026-137940 | 2027-01-09 |
+| Terraform 1.17.1 | 6 HIGH | 2027-01-31 |
+| Provider de AWS 6.72.0 | 6 HIGH | 2027-01-31 |
+
+La lista exacta está en [`excepcion.py`](../../scripts/lambda_gate/excepcion.py) y el riesgo de cada uno,
+en [las aceptaciones de S-09](../architecture/s09-aceptaciones-temporales.md). Solo vale en las fases
+`actualizacion-lambda` y `api`. El gate bloquea si aparece otro hallazgo, si cambia cualquier dato de uno
+de estos, si cambia el SHA-256 del artefacto, si vence o si S-09 deja de aceptarlo. El paquete de la
+Lambda no tiene excepción en su escaneo.
+
+### 1.2 Autorización
+
+El 2026-12-29 el usuario autorizó generar los dos planes y aplicarlos sin otra confirmación, **solo si se
+cumple todo**:
+
+| Plan | Cambios admitidos |
+| --- | --- |
+| Lambda | 0 altas, 1 cambio, 0 bajas. Solo cambian el ZIP y las variables previstas |
+| API | 11 altas, 0 cambios, 0 bajas. Son los recursos del diseño |
+
+- El gate pasa sobre ese plan exacto, sin omitir nada.
+- Se aplica el mismo archivo revisado, con su SHA-256 registrado (`Test-Revisado`, §3.5).
+- La API se crea solo con la Lambda ya comprobada.
+
+Si algo no coincide, se detiene y se informa. Si un apply falla o la sesión caduca, no se repite: se
+diagnostica en solo lectura. Cualquier otro plan o apply necesita su propia autorización.
 
 **Al cambiar de versión del provider**, el plan puede traer atributos nuevos y el gate se
 bloqueará. Es lo previsto: se analiza el atributo y se ajusta el gate en un cambio revisado.
@@ -39,17 +72,20 @@ Nunca se omite.
 | [6](#6-validar-en-aws) | — | Comprobaciones con la API abierta | — |
 | [7](#7-cerrar-la-api-comprobarlo-y-reabrirla) | — | Cierre de la API | — |
 
-La Lambda va primero para no publicar una función con vulnerabilidades conocidas. La fase `api`
-lo exige: lee el state de la aplicación y comprueba que la función ya ejecuta el ZIP aprobado.
+La Lambda va primero para que la API publique el ZIP revisado y no el anterior. La fase `api` lo exige:
+lee el state de la aplicación y comprueba que la función ya lo ejecuta.
 
 ## 3. Preparar la ventana
 
 ### 3.1 Consola
 
-Sesión federada de `PersonalBlogAdministrator` renovada con
-`aws login --profile personal-blog --region us-east-2`. La carpeta privada está fuera de Git y hereda los
-permisos de `PersonalBlog`: solo tienen acceso su propietario y `SYSTEM`. `$Lambda` es la carpeta con el
-backend, las variables y el contrato con los que Task032 desplegó la función.
+La sesión de `PersonalBlogAdministrator` dura una hora desde el último cambio de rol en la consola, no
+desde `aws login`. Para renovarla se espera a que caduque la anterior, se cambia de rol en la consola y,
+como último paso, se ejecuta `aws login --profile personal-blog --region us-east-2`.
+
+La carpeta privada está fuera de Git y hereda los permisos de `PersonalBlog`: solo tienen acceso su
+propietario y `SYSTEM`. `$Lambda` es la carpeta con el backend, las variables y el contrato con los que
+Task032 desplegó la función.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -77,8 +113,32 @@ $Terraform = [string]((python -B scripts/laboratorio/laboratorio.py --modo local
 aws sts get-caller-identity
 ```
 
-Resultado esperado: la versión adoptada de Terraform, cuyo SHA-256 comprueba el laboratorio; `SYSTEM` y
+Resultado esperado: la versión fijada de Terraform, cuyo SHA-256 comprueba el laboratorio; `SYSTEM` y
 el usuario, nadie más; y la cuenta del proyecto con una sesión de `PersonalBlogAdministrator`.
+
+`Test-Sesion` mide lo que le queda a la sesión. Busca en CloudTrail un evento firmado por la clave en uso,
+que dice cuándo empezó. CloudTrail tarda un minuto en publicarlo. No muestra credenciales.
+
+```powershell
+function Test-Sesion([int]$Minutos) {
+  aws sts get-caller-identity --query Arn --output text | Out-Null
+  $Clave = (aws configure export-credentials --format process | ConvertFrom-Json).AccessKeyId
+  foreach ($Intento in 1..20) {
+    $Evento = aws cloudtrail lookup-events --lookup-attributes "AttributeKey=AccessKeyId,AttributeValue=$Clave" --max-results 1 --query 'Events[0].CloudTrailEvent' --output text
+    if ($Evento -match 'creationDate') { break }
+    Start-Sleep 15
+  }
+  $Inicio = [datetimeoffset]($Evento | ConvertFrom-Json).userIdentity.sessionContext.attributes.creationDate
+  $Quedan = ($Inicio.AddHours(1) - [datetimeoffset]::UtcNow).TotalMinutes
+  Write-Host ('Sesion iniciada a las {0:HH:mm:ss} UTC. Acaba a las {1:HH:mm:ss} UTC. Quedan {2:N0} minutos.' -f $Inicio.UtcDateTime, $Inicio.UtcDateTime.AddHours(1), $Quedan)
+  $Quedan -ge $Minutos
+}
+
+Test-Sesion 50
+```
+
+Debe responder `True`. Los mínimos son 50 minutos para empezar, 40 para el apply de la Lambda y 30 para el
+de la API: después hay que validarla y cerrarla con la misma sesión.
 
 ### 3.2 Backends
 
@@ -144,7 +204,8 @@ curl.exe -fsSL -o "$Evidencia\$AwsZip" "https://releases.hashicorp.com/terraform
 ```
 
 `comparar` debe decir que los dos paquetes son idénticos y `pip-audit`,
-`No known vulnerabilities found`. Después, los tres escaneos con la base de Trivy de ese día:
+`Found 1 known vulnerability in 1 package`: la de Pillow, de §1.1. Después, los tres escaneos con la base
+de Trivy de ese día:
 
 ```powershell
 $Escaneo = "$Privado\escaneo"
@@ -226,9 +287,10 @@ pudo leer AWS, y tampoco se sigue.
 
 ### 3.5 Pasar el gate, antes y después de cada plan
 
-Los pasos 4 y 5 usan estas dos funciones. La primera une el plan, el state y el contrato con el
-ZIP aprobado. La segunda ejecuta el gate en Linux, sin red y con el código montado en solo
-lectura.
+Los pasos 4 y 5 usan estas tres funciones. `New-Revision` une el plan, el state y el contrato con el
+ZIP aprobado. `Invoke-Gate` ejecuta el gate en Linux, sin red y con el código montado en solo lectura.
+`Test-Revisado` comprueba, justo antes del apply, que el plan y el ZIP son los que revisó el gate:
+Terraform guardó el hash del ZIP al planificar, pero sube el archivo que encuentre en ese momento.
 
 ```powershell
 function New-Revision([string]$Fase) {
@@ -248,13 +310,13 @@ nombres = ["contrato.json", "estado.tfstate", "plan.tfplan"] + (["aplicacion.tfs
   Get-FileHash -Algorithm SHA256 "$Carpeta\plan.tfplan", "$Carpeta\revision.json" | Format-List Path, Hash
 }
 
-function Invoke-Gate([string]$Fase) {
+function Invoke-Gate([string]$Fase, [switch]$AntesDelPlan) {
   $Montajes = foreach ($Carpeta in 'scripts', 'security', 'terraform', 'terraform-datos', 'terraform-api') {
     '--mount'; "type=bind,source=$Infra\$Carpeta,target=/infra/$Carpeta,readonly"
   }
   $HuellaEvidencias = (Get-FileHash -Algorithm SHA256 "$Evidencia\evidencias.json").Hash.ToLower()
-  $Alcance = @('--preplan')
-  if ($Fase) {
+  $Alcance = '--fase', $Fase, '--preplan'
+  if (-not $AntesDelPlan) {
     $HuellaRevision = (Get-FileHash -Algorithm SHA256 "$Privado\$Fase\revision.json").Hash.ToLower()
     $Montajes += '--mount', "type=bind,source=$Privado\$Fase,target=/revision,readonly"
     $Alcance = '--fase', $Fase, '--revision', '/revision', '--sha256-revision', $HuellaRevision
@@ -266,30 +328,37 @@ function Invoke-Gate([string]$Fase) {
     python:3.12.14-slim python -B -m scripts.lambda_gate.gate /evidencias --backend /backend `
     --sha256-revisado $HuellaEvidencias @Alcance
 }
+
+function Test-Revisado([string]$Fase) {
+  $Revision = Get-Content -Raw "$Privado\$Fase\revision.json" | ConvertFrom-Json
+  $Plan = (Get-FileHash -Algorithm SHA256 "$Privado\$Fase\plan.tfplan").Hash.ToLower()
+  $Paquete = (Get-FileHash -Algorithm SHA256 "$Evidencia\personal-blog-backend-lambda.zip").Hash.ToLower()
+  Write-Host "plan $Plan`nzip  $Paquete"
+  $Plan -eq $Revision.archivos.'plan.tfplan' -and $Paquete -eq $Revision.zip_sha256
+}
 ```
 
-**Antes de cada plan, sin fase.** Revisa solo las evidencias: exige cero hallazgos y una base de
-Trivy vigente. Se hace en §4 y otra vez en §5, porque la base vence cada día.
+El gate se pasa dos veces por plan. **Antes**, revisa las evidencias: ningún hallazgo fuera de la excepción
+y una base de Trivy vigente. **Después**, revisa además el plan guardado y el state. Tarda hasta tres
+minutos.
 
-```powershell
-Invoke-Gate
-```
+La salida enumera los 13 hallazgos aceptados, como `ACEPTADO TEMPORALMENTE, NO CORREGIDO`, y después dice:
 
-**Después de cada plan, con su fase.** Revisa además el plan guardado y el state.
-
-La primera línea de la salida depende del modo. Tarda hasta tres minutos.
-
-| Modo | Resultado esperado |
+| Cuándo | Resultado esperado |
 | --- | --- |
-| Sin fase | `Identidades y auditorías del expediente offline aprobadas en las fechas registradas.` |
-| Con fase | `Guardas del plan guardado y estado exactos aprobadas para <fase>.` |
+| Antes del plan | `Identidades y auditorías del expediente offline aprobadas en las fechas registradas.` |
+| Después del plan | `Guardas del plan guardado y estado exactos aprobadas para <fase>.` |
 
 Cualquier otra salida es un bloqueo, con su código entre paréntesis. No se corrige el expediente
 para que pase: se investiga la causa ([§9](#9-si-algo-falla)).
 
 ## 4. Actualizar la Lambda
 
-**Evidencias.** `Invoke-Gate`, sin fase. Si bloquea, no se prepara el plan.
+**Evidencias.** Si el gate bloquea, no se prepara el plan.
+
+```powershell
+Invoke-Gate 'actualizacion-lambda' -AntesDelPlan
+```
 
 **Plan.** `lambda.tfvars.json`, que preparó §3.4, tiene dos cambios respecto a Task032: apunta al ZIP
 nuevo y añade `BLOG_TRUSTED_PROXY_HOP_COUNT = "0"`.
@@ -311,16 +380,16 @@ New-Revision 'actualizacion-lambda'
 Invoke-Gate 'actualizacion-lambda'
 ```
 
-**Autorización.** Se presentan al usuario el SHA-256 del plan, la salida del gate y las tres
-diferencias: `filename`, `source_code_hash` y `environment`. La cuarta, `last_modified`, la calcula
-AWS. No se continúa sin su respuesta.
+**Revisión.** Se anotan el SHA-256 del plan y la salida del gate, y se comprueban las condiciones de
+[§1.2](#12-autorización). El plan muestra cuatro diferencias: `filename`, `source_code_hash`,
+`environment` y `last_modified`, que calcula AWS.
 
-**Apply.** Justo antes se vuelve a comprobar el ZIP: Terraform guardó su hash al planificar, pero
-sube el archivo que encuentre en ese momento.
+**Apply.** Solo se ejecuta si a la sesión le queda tiempo y el plan y el ZIP son los revisados.
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 "$Evidencia\personal-blog-backend-lambda.zip").Hash.ToLower()
-& $Terraform "-chdir=$Infra\terraform" apply -input=false -lock-timeout=30s "$Fase\plan.tfplan"
+if ((Test-Sesion 40) -and (Test-Revisado 'actualizacion-lambda')) {
+  & $Terraform "-chdir=$Infra\terraform" apply -input=false -lock-timeout=30s "$Fase\plan.tfplan"
+} else { throw 'No se aplica: falta sesion, o el plan o el ZIP no son los revisados.' }
 ```
 
 Si el apply falla, no se repite ni se sigue con la API. Terraform cambia primero las variables y
@@ -355,7 +424,11 @@ Si `/ready` no responde 200, no se sigue con la API.
 
 ## 5. Crear la API
 
-**Evidencias.** Otra vez `Invoke-Gate`, sin fase.
+**Evidencias.**
+
+```powershell
+Invoke-Gate 'api' -AntesDelPlan
+```
 
 **Plan.** Además de `api.tfvars`, hacen falta tres salidas de la Lambda, en un archivo JSON. No se
 pasan con `-var`: Terraform guardaría el tiempo máximo como texto y el gate bloquearía el plan.
@@ -380,7 +453,7 @@ $Variables = "-var-file=$Privado\api.tfvars", "-var-file=$Privado\salidas-de-lam
 El plan debe terminar en `11 to add, 0 to change, 0 to destroy`. `estado.tfstate` debe ser un
 state de versión 4 sin recursos ni salidas.
 
-**Gate y autorización.** Igual que en §4, con la fase `api`:
+**Gate del plan y revisión.** Igual que en §4, con la fase `api`:
 
 ```powershell
 New-Revision 'api'
@@ -390,7 +463,9 @@ Invoke-Gate 'api'
 **Apply.** Desde este momento la API responde en internet.
 
 ```powershell
-& $Terraform "-chdir=$Infra\terraform-api" apply -input=false -lock-timeout=30s "$Fase\plan.tfplan"
+if ((Test-Sesion 30) -and (Test-Revisado 'api')) {
+  & $Terraform "-chdir=$Infra\terraform-api" apply -input=false -lock-timeout=30s "$Fase\plan.tfplan"
+} else { throw 'No se aplica: falta sesion, o el plan o el ZIP no son los revisados.' }
 $Api = & $Terraform "-chdir=$Infra\terraform-api" output -raw endpoint_del_api
 $Id  = & $Terraform "-chdir=$Infra\terraform-api" output -raw id_del_api
 ```
@@ -480,9 +555,9 @@ curl.exe -s -w "%{url} %{http_code}`n" --parallel --parallel-immediate --paralle
 La prueba completa de R-46, con once accesos fallidos que rotan una cabecera falsificada, necesita
 las tablas de Task036. Hasta entonces el login, el perfil y el sitemap responden 500.
 
-**Costo.** Uno o dos días después, porque AWS tarda en facturar. Se leen el presupuesto, que no
-descuenta los créditos, y las peticiones de los últimos siete días. No se usa la API de Cost
-Explorer, que se cobra.
+**Costo: seguimiento a los dos días del despliegue.** AWS tarda en facturar, así que el costo real no
+bloquea la aprobación de la tarea ni se da por cumplido antes. Se leen el presupuesto, que no descuenta los
+créditos, y las peticiones de los últimos siete días. No se usa la API de Cost Explorer, que se cobra.
 
 ```powershell
 $Cuenta = aws sts get-caller-identity --query Account --output text
@@ -588,7 +663,7 @@ comprobado el aviso por correo de las dos alarmas
 | Situación | Qué hacer |
 | --- | --- |
 | Abuso, gasto o error grave | Cerrar la API (§7). Es la primera acción en todos los casos |
-| La Lambda actualizada falla | Cerrar la API y corregir con un ZIP nuevo, con el paso 4 completo. **No se vuelve al ZIP actual**: lleva Pillow 13.0.0. Un ZIP anterior solo sirve si ese día tiene cero hallazgos |
+| La Lambda actualizada falla | Cerrar la API y corregir con un ZIP nuevo: §3.3 y el paso 4 completos, con su autorización. **No se vuelve al ZIP de Task032** (`9236ed80…`, DH-033-10) |
 | La API está mal configurada | Cerrarla. Corregir el código, revisar y desplegar. Un cambio posterior a las once altas necesita su propia fase del gate |
 | Hay que retirar la API | Exportar el registro y destruir solo `terraform-api`, como se indica debajo. La Lambda queda privada, como hoy |
 
@@ -614,7 +689,8 @@ identificador y otra dirección.
 
 | Código | Significado |
 | --- | --- |
-| `PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS`, `TRIVY_ACCIONABLES` | Hay una vulnerabilidad. No se despliega, aunque S-09 la acepte |
+| `PIP_AUDIT_INCOMPLETO_O_CON_HALLAZGOS`, `TRIVY_ACCIONABLES` | Hay un hallazgo fuera de la excepción aprobada, o la fase no la tiene. No se despliega, aunque S-09 lo acepte |
+| `EXCEPCION_VENCIDA`, `EXCEPCION_SIN_S09`, `EXCEPCION_OTRO_ARTEFACTO` | La excepción ya no vale: pasó su último día, S-09 retiró la aceptación o el artefacto es otro. Hace falta una versión corregida o una decisión nueva del usuario |
 | `TRIVY_DB_VENCIDA` | Los informes son viejos. Repetir los dos últimos bloques de §3.3 |
 | `FUENTES`, `ZIP_FUENTES` | El código cambió después de sellar las evidencias o de construir el ZIP |
 | `ACTUALIZACION_REFRESH` | Alguien cambió la Lambda, su rol o su registro fuera de Terraform |
@@ -635,22 +711,25 @@ identificador y otra dirección.
 
 ## 10. Qué se ha probado y dónde
 
-**2026-12-28, en Windows, con Terraform 1.17.1, AWS CLI 2.37.1 y Floci 2.3.0.** Los 26 bloques
+**2026-12-29, en Windows, con Terraform 1.17.1, AWS CLI 2.37.1 y Floci 2.3.0.** Los 28 bloques
 PowerShell se extrajeron de este documento y se ejecutaron. Solo cambiaron las rutas, los nombres, la
 cuenta (ficticia) y el tamaño de las ráfagas.
 
 | Bloques | Cómo se probaron |
 | --- | --- |
-| Los dos primeros de §3.3: paquete, auditoría, descargas y escaneos | De verdad, sin AWS. Los dos paquetes son idénticos. Con esos informes, el gate bloquea |
-| Otros 22 | En orden, contra Floci y desde la Lambda desplegada hoy. Los informes se cambiaron por otros sin hallazgos: con los reales no se puede seguir |
-| §3.4: comparar el contrato con AWS | Con las respuestas de AWS que guardó Task032: ninguna diferencia. Con dos cambios introducidos, nombra esos dos campos. Contra Floci, que no tiene esa red, no da el contrato por bueno |
-| §6: costo | Contra un servidor local con respuestas simuladas |
+| Los dos primeros de §3.3: paquete, auditoría, descargas y escaneos | De verdad, sin AWS. Los dos paquetes son idénticos. Los informes traen los 13 hallazgos de §1.1 y ninguno más que cuente para el gate |
+| Otros 25 | En orden, contra Floci y desde la Lambda desplegada hoy, **con los informes reales y la excepción** |
+| §6: costo | El 2026-12-28, contra un servidor local con respuestas simuladas |
+
+`Test-Sesion` se probó con una respuesta simulada de CloudTrail, y la comparación del contrato, además, con
+las respuestas de AWS que guardó Task032: ninguna diferencia. Con dos cambios introducidos, nombra esos dos
+campos. Contra Floci, que no tiene esa red, no da el contrato por bueno.
 
 | Parte | Resultado en Floci | Qué falta comprobar en AWS |
 | --- | --- | --- |
-| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows | Sesión, bucket, contrato y evidencias sin hallazgos |
-| §4 Lambda | 0 altas, 1 cambio, 0 bajas. `/health` 200. `/ready` 503, porque el emulador no tiene base de datos | `/ready` 200 y segundo plan con código 0 |
-| §5 API | 11 altas. Drift igual al de la tabla. El segundo plan da código 2 por `ip_address_type`, que Floci no devuelve | Segundo plan con código 0 |
+| §3 Preparación | State en S3 con lock nativo. El gate de Linux lee un plan hecho en Windows. `Test-Sesion` y `Test-Revisado` responden `False` con poco tiempo o con el plan alterado | Sesión real, bucket y contrato |
+| §4 Lambda | El gate pasa antes y después del plan. 0 altas, 1 cambio, 0 bajas. `/health` 200. `/ready` 503, porque el emulador no tiene base de datos | `/ready` 200 y segundo plan con código 0 |
+| §5 API | El gate pasa antes y después del plan. 11 altas. Drift igual al de la tabla. El segundo plan da código 2 por `ip_address_type`, que Floci no devuelve | Segundo plan con código 0 |
 | §6 Validación | Rutas publicadas y cerradas, límites, permiso y alarmas como en la tabla | 429, registro de acceso, permiso efectivo, TLS, costo y las cuatro preguntas |
 | §7 Cierre | Cerrada: `true` y 404. Reabierta: `false` y 200 | Tiempo que tarda y código exacto. Permiso IAM mínimo |
 | §8 Retirada | 0 altas, 0 cambios, 11 bajas. Lambda y su registro intactos | Contenido del registro exportado |
